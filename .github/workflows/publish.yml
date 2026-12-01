@@ -20,4 +20,5 @@ jobs:
       org-name: ${{ github.event.repository.owner.login }}
       dryrun: ${{ inputs.dryrun || false }}
       allow-version-bump: ${{ inputs.allow-version-bump || false }}
+      cache-assets: true
     secrets: inherit
