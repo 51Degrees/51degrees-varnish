@@ -4,8 +4,10 @@ For the general CI Approach, see [common-ci](https://github.com/51degrees/common
 
 The following secrets are required:
 
-* `ACCESS_TOKEN` - GitHub [access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) for cloning repositories, creating pull requests and tagging.
-* `DEVICE_DETECTION_KEY` - licence key used to download the TAC data file for the tests.
+* `CI_ACCESS_TOKEN` - GitHub [access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) for cloning repositories, creating pull requests and tagging.
+* `_51DEGREES_LICENSE_KEY` - license key used to download the TAC data file for the tests.
+
+The workflows pass the secrets to common-ci with `secrets: inherit`, and common-ci exports each one under its own name before the scripts here run.
 
 ## Differences
 

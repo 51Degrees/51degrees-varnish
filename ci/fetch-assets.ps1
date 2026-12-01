@@ -1,10 +1,8 @@
-param (
-    [string]$DeviceDetection,
-    [string]$DeviceDetectionUrl
-)
 $ErrorActionPreference = "Stop"
 
-./steps/fetch-assets.ps1 -DeviceDetection:$DeviceDetection -DeviceDetectionUrl:$DeviceDetectionUrl -Assets "TAC-HashV41.hash", "51Degrees-LiteV4.1.hash", "20000 Evidence Records.yml"
+# The step that fetches the assets downloads the TAC data file with the license
+# key in _51DEGREES_LICENSE_KEY, which common-ci exports before this runs.
+./steps/fetch-assets.ps1 -Assets "TAC-HashV41.hash", "51Degrees-LiteV4.1.hash", "20000 Evidence Records.yml"
 
 # The IP Intelligence tests use the ASN file in the data submodule, which holds
 # a link to the file rather than the file.
