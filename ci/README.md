@@ -27,5 +27,5 @@ The additional build options for this repository are:
 | ------ | ---- | ------- | ------- |
 | `VarnishVersion` | string | `6.0.18` | The version of Varnish to build from source and test against. |
 | `VinylVersion` | string | none | If set, the version of Vinyl Cache to build from source and test against, in place of Varnish Cache. |
-| `MemCheck` | bool | `false` | If true, the unit tests run through `make mem-check`, with the modules built with the address sanitizer. |
+| `MemCheck` | bool | `false` | If true, the unit tests run through `make mem-check`, with the modules built with the address and undefined behaviour sanitizers. |
 | `ClangVersion` | string | none | If set, the major version of clang to install from Ubuntu's own archive and build the modules with, in place of the default gcc. |

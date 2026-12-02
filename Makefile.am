@@ -78,10 +78,13 @@ $(top_srcdir)/tests/examples/*.vtc: data-files
 # Runs each example, so what the examples show stays true.
 check-local: $(EXAMPLE_TESTS)
 
-# Builds both modules with the address sanitizer and runs the tests. varnishd
-# is not built with it, so its library has to be loaded first. Leaks are not
-# checked, as varnishd does not free what it holds when it exits, and the two
-# modules define the same names on purpose.
+# Builds both modules with the address and undefined behaviour sanitizers and
+# runs the tests. A test fails at the first undefined behaviour. varnishd is
+# not built with the sanitizers, so their library has to be loaded first. With
+# clang the undefined behaviour checks are in the address sanitizer's library,
+# and with gcc the modules load their own. Leaks are not checked, as varnishd
+# does not free what it holds when it exits, and the two modules define the
+# same names on purpose.
 #
 # clang names its sanitizer library differently from gcc, and answers
 # -print-file-name=libasan.so with gcc's library, so the compiler is told
@@ -96,5 +99,5 @@ asan_symbolizer = $(if $(asan_clang),ASAN_SYMBOLIZER_PATH=`$(CC) -print-prog-nam
 
 mem-check:
 	$(MAKE) clean
-	$(MAKE) CFLAGS="$(CFLAGS) -fsanitize=address -fno-omit-frame-pointer -O1" LDFLAGS="$(LDFLAGS) -fsanitize=address $(asan_ldflags)"
-	LD_PRELOAD=`$(CC) -print-file-name=$(asan_library)` $(asan_symbolizer) ASAN_OPTIONS=detect_leaks=0:detect_odr_violation=0 $(MAKE) -k check
+	$(MAKE) CFLAGS="$(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -O1" LDFLAGS="$(LDFLAGS) -fsanitize=address,undefined $(asan_ldflags)"
+	LD_PRELOAD=`$(CC) -print-file-name=$(asan_library)` $(asan_symbolizer) ASAN_OPTIONS=detect_leaks=0:detect_odr_violation=0 UBSAN_OPTIONS=print_stacktrace=1 $(MAKE) -k check
