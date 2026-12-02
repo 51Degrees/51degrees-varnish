@@ -71,8 +71,27 @@ data-files:
 EXAMPLE_TESTS = $(top_srcdir)/tests/examples/*.vtc
 .PHONY: $(EXAMPLE_TESTS)
 
+vtc_args = -Dvarnishd=@VARNISHD@ -Dvcache=@VCACHE@ -Dvmod_ipi_datafile=$(datafile_ipi) -Dvmod_ipi_example_datafile=$(example_datafile_ipi) -Dvmod_fod_datafile=$(datafile) -Dvmod_topbuild=$(abs_top_builddir) -Dvmod_topsrc=$(abs_top_srcdir)
+
+# Measurement for #44: under the sanitizers the ten Varnish test runs 20
+# rounds with the sanitizer options as they are, then 20 with
+# use_sigaltstack=0, and says how many of each passed. It fails when a round
+# with use_sigaltstack=0 fails.
 $(top_srcdir)/tests/examples/*.vtc: data-files
-	@VARNISHTEST@ -Dvarnishd=@VARNISHD@ -Dvcache=@VCACHE@ -Dvmod_ipi_datafile=$(datafile_ipi) -Dvmod_ipi_example_datafile=$(example_datafile_ipi) -Dvmod_fod_datafile=$(datafile) -Dvmod_topbuild=$(abs_top_builddir) -Dvmod_topsrc=$(abs_top_srcdir) $(if $(findstring tenAtOnce,$@),-k -n 20,) $@ \
+	@if [ -n "$(findstring tenAtOnce,$@)" ] && [ -n "$$ASAN_OPTIONS" ]; then \
+		failed=0; \
+		for arm in as-set use_sigaltstack=0; do \
+			if [ "$$arm" = as-set ]; then opts="$$ASAN_OPTIONS"; else opts="$$ASAN_OPTIONS:$$arm"; fi; \
+			ASAN_OPTIONS="$$opts" @VARNISHTEST@ $(vtc_args) -k -n 20 $@ > tenAtOnce-$$arm.log 2>&1; \
+			p=`grep -c 'tenAtOnce.vtc passed' tenAtOnce-$$arm.log`; \
+			f=`grep -c 'tenAtOnce.vtc FAILED' tenAtOnce-$$arm.log`; \
+			echo "tenAtOnce, ASAN_OPTIONS=$$opts: $$p passed, $$f failed"; \
+			grep -n 'died signal\|AddressSanitizer\|Panic at\|CHECK failed' tenAtOnce-$$arm.log | head -40; \
+			if [ "$$arm" != as-set ] && [ "$$f" != 0 ]; then failed=1; fi; \
+		done; \
+		exit $$failed; \
+	fi; \
+	@VARNISHTEST@ $(vtc_args) $@ \
 	|| EC=$$?; if [ "$$EC" != "77" ] ; then (exit $$EC) ; fi;
 
 # Runs each example, so what the examples show stays true.
@@ -100,4 +119,4 @@ asan_symbolizer = $(if $(asan_clang),ASAN_SYMBOLIZER_PATH=`$(CC) -print-prog-nam
 mem-check:
 	$(MAKE) clean
 	$(MAKE) CFLAGS="$(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -O1" LDFLAGS="$(LDFLAGS) -fsanitize=address,undefined $(asan_ldflags)"
-	LD_PRELOAD=`$(CC) -print-file-name=$(asan_library)` $(asan_symbolizer) ASAN_OPTIONS=detect_leaks=0:detect_odr_violation=0:allow_user_segv_handler=0:handle_segv=1:print_stacktrace=1 UBSAN_OPTIONS=print_stacktrace=1 $(MAKE) -k check
+	LD_PRELOAD=`$(CC) -print-file-name=$(asan_library)` $(asan_symbolizer) ASAN_OPTIONS=detect_leaks=0:detect_odr_violation=0 UBSAN_OPTIONS=print_stacktrace=1 $(MAKE) -k check
