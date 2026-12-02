@@ -139,11 +139,17 @@ foreach ($asset in $Assets) { Set-Content -LiteralPath "assets/$asset" $asset }
 
     It 'builds the Docker example in CI from the data files fetch-assets gives it' {
         $text = Get-Text '.github/workflows/docker-example.yml'
+        # The lines of the assets block, indented below its key.
         $fetch = [regex]::Match($text,
-            '(?ms)uses: 51Degrees/common-ci/actions/fetch-assets@\S+\s+with:\s+assets: \|\s*\n(.*?)\n\s*cache: true')
-        $fetch.Success | Should -BeTrue -Because 'the job fetches the data files through fetch-assets with its cache'
+            '(?m)uses: 51Degrees/common-ci/actions/fetch-assets@\S+\s+with:\r?\n([ \t]+)assets: \|[ \t]*\r?\n((?:\1[ \t]+\S.*\r?\n?)+)')
+        $fetch.Success | Should -BeTrue -Because 'the job restores the data files from the shared copy through fetch-assets'
+        # The action restores common-ci's one shared copy. Its cache and lazy
+        # inputs and the data file license are for the cloud service alone,
+        # which downloads its own.
+        $text | Should -Not -Match '(?m)^\s+(cache|lazy):'
+        $text | Should -Not -Match '_51DEGREES_LICENSE_KEY'
         $loaded = Get-Names (Get-Text 'examples/curl/default.vcl')
-        Get-Names $fetch.Groups[1].Value | Should -Be $loaded
+        Get-Names $fetch.Groups[2].Value | Should -Be $loaded
         $copy = $text -split '\r?\n' | Where-Object { $_ -match '^\s*run: cp ' }
         Get-Names "$copy" | Should -Be $loaded
         $copy | Should -Match ' examples/curl/$'
