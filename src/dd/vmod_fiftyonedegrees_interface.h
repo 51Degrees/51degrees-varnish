@@ -60,12 +60,12 @@ typedef struct vmodfod_setHeader_t {
 } vmodfod_setHeader;
 
 /**
- * Global structure used by the module. This contains elements
- * which are required in multiple parts of the module.
+ * State of the module for one VCL. Each VCL loads its own data set, so one
+ * VCL can be discarded whilst another keeps running.
  */
-typedef struct vmodfod_global_t {
-	ResourceManager *manager; /**< Single manager instance constructed at startup. */
-	ConfigHash *config; /**< Single config instance constructed at startup. */
+typedef struct vmodfod_state_t {
+	ResourceManager manager; /**< Holds the data set. */
+	ConfigHash config; /**< Configuration for the data set. */
 	vmodfod_config_int drift; /**< Drift value that allows substrings to be matched in a 
 								 wider range of character positions. */
 	vmodfod_config_int difference; /**< Difference value to allow User-Agents where the character
@@ -77,33 +77,12 @@ typedef struct vmodfod_global_t {
 	const char *performanceProfile; /**< The performance profile name. */
 	const char *requiredProperties; /**<  The required properties. */
 	const char *propertyDelimiter; /**< The delimiter to use when returning value strings. */
-	StatusCode status; /**< Status returned when the provider is initialised. */
+	StatusCode status; /**< SUCCESS once start has loaded the data set. */
 	size_t setHeadersCount; /**< Number of headers in the setHeaders array. */
 	vmodfod_setHeader *setHeaders; /**< Array of response headers to set in the set_resp_headers
 									function. */
 
-} vmodfod_global;
-
-/**
- * Default global, set before being updated by the VCL.
- */
-#define VMODFOD_DEFAULTGLOBAL \
-{ \
-	NULL, \
-	NULL, \
-	{false, 0}, \
-	{false, 0}, \
-	{false, 0}, \
-	{false, false}, \
-	{false, true}, \
-	{false, true}, \
-	"DEFAULT", \
-	NULL, \
-	",", \
-	NOT_SET, \
-	0, \
-	NULL \
-}
+} vmodfod_state;
 
 /*
  * Convert string 'YES'|'NO' to corresponding boolean value
@@ -118,6 +97,7 @@ bool RESULTS_HASH_GET_HAS_VALUES(
 
 ResultsHash *OBTAIN_RESULTS_FROM_AVAILABLE_HEADERS(
 	const struct vrt_ctx *ctx,
+	ResourceManager *manager,
 	Exception *exception);
 
 #endif
