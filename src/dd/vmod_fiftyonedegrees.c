@@ -60,6 +60,12 @@ static vmodfod_state *started = NULL;
 static unsigned long startCount = 0;
 
 /**
+ * Counts the calls of set_delimiter in every VCL, so the delimiter set most
+ * recently can be found.
+ */
+static unsigned long delimiterCount = 0;
+
+/**
  * Adds the state to the list of started states. Call with startedLock held.
  * @param state the state of the module for the VCL
  */
@@ -263,10 +269,33 @@ static vmodfod_state *getStarted(
 }
 
 /**
+ * Gets the delimiter a VCL's values are joined with. That is the delimiter
+ * of the state whose data set the VCL uses. A VCL that uses another VCL's
+ * state, such as a labelled VCL, uses its own delimiter instead when it set
+ * one more recently than that VCL did, as the delimiter set last applied
+ * when every VCL shared one.
+ * @param priv the private memory pointer for the VCL
+ * @param used the state getStarted returned for the VCL
+ * @return the delimiter
+ */
+static const char *getDelimiter(struct vmod_priv *priv, vmodfod_state *used)
+{
+	vmodfod_state *own = (vmodfod_state *)priv->priv;
+	if (own != NULL && own != used &&
+		__atomic_load_n(&own->delimiterOrder, __ATOMIC_ACQUIRE) >
+		__atomic_load_n(&used->delimiterOrder, __ATOMIC_ACQUIRE)) {
+		return own->propertyDelimiter;
+	}
+	return used->propertyDelimiter;
+}
+
+/**
  * Replaces a setting with a copy of the value VCL passes, as VCL keeps the
  * strings it passes only for as long as it needs them. Outside vcl_init a
  * request may still be reading the setting it replaces, so that string is
- * kept until the state is freed.
+ * kept until the state is freed, and a value kept that way is used again
+ * when it is set again. The strings kept then number no more than the
+ * different values set, however many requests set them.
  * @param ctx the context
  * @param state the state of the module for the VCL
  * @param setting the setting to replace
@@ -282,6 +311,7 @@ static void setString(
 	bool allowNull)
 {
 	char *copy = NULL, **retired;
+	size_t i;
 	if (value == NULL && allowNull == false) {
 		return;
 	}
@@ -291,15 +321,35 @@ static void setString(
 	if (value == NULL && *setting == NULL) {
 		return;
 	}
+	pthread_mutex_lock(&state->lock);
+	if (value != NULL && ctx->method != VCL_MET_INIT) {
+		for (i = 0; i < state->retiredCount; i++) {
+			if (strcmp(state->retired[i], value) == 0) {
+				// Swap the kept value with the one it replaces, which
+				// stays kept as a request may still be reading it.
+				copy = state->retired[i];
+				if (*setting != NULL) {
+					state->retired[i] = *setting;
+				}
+				else {
+					state->retired[i] =
+						state->retired[--state->retiredCount];
+				}
+				*setting = copy;
+				pthread_mutex_unlock(&state->lock);
+				return;
+			}
+		}
+	}
 	if (value != NULL) {
 		copy = strdup(value);
 		if (copy == NULL) {
+			pthread_mutex_unlock(&state->lock);
 			fprintf(stderr,
 				"vmod_fiftyonedegrees: Insufficient memory allocated.\n");
 			return;
 		}
 	}
-	pthread_mutex_lock(&state->lock);
 	if (*setting != NULL && ctx->method != VCL_MET_INIT) {
 		retired = (char **)realloc(
 			state->retired,
@@ -529,6 +579,12 @@ void vmod_set_delimiter(
 {
 	vmodfod_state *state = (vmodfod_state *)priv->priv;
 	setString(ctx, state, &state->propertyDelimiter, delimiter, false);
+	if (delimiter != NULL) {
+		__atomic_store_n(
+			&state->delimiterOrder,
+			__atomic_add_fetch(&delimiterCount, 1, __ATOMIC_ACQ_REL),
+			__ATOMIC_RELEASE);
+	}
 }
 
 /**
@@ -1422,7 +1478,7 @@ VCL_STRING vmod_match_single(
 		results,
 		propertiesArray,
 		propertiesCount,
-		state->propertyDelimiter);
+		getDelimiter(priv, state));
 	// Skip over the null terminator
 	v++;
 
@@ -1856,7 +1912,7 @@ ResultsHash *obtainResultsFromAvailableHeaders(
  * Write the values of the requested properties to the workspace, and free the
  * results.
  * @param ctx the context
- * @param state the state of the module for the VCL
+ * @param delimiter the delimiter the values are joined with
  * @param propertyInputString the list of property names to return the values
  * @param results the results of the match, or NULL if they could not be created
  * @param exception the exception from the match
@@ -1864,7 +1920,7 @@ ResultsHash *obtainResultsFromAvailableHeaders(
  */
 static VCL_STRING printMatch(
 	const struct vrt_ctx *ctx,
-	vmodfod_state *state,
+	const char *delimiter,
 	VCL_STRING propertyInputString,
 	ResultsHash *results,
 	Exception *exception)
@@ -1931,7 +1987,7 @@ static VCL_STRING printMatch(
 		results,
 		propertiesArray,
 		propertiesCount,
-		state->propertyDelimiter);
+		delimiter);
 
 	// Skip over the null terminator.
 	v++;
@@ -1976,7 +2032,12 @@ VCL_STRING vmod_match_all(
 		ctx,
 		&state->manager,
 		exception);
-	return printMatch(ctx, state, propertyInputString, results, exception);
+	return printMatch(
+		ctx,
+		getDelimiter(priv, state),
+		propertyInputString,
+		results,
+		exception);
 }
 
 /**
@@ -2006,7 +2067,12 @@ VCL_STRING vmod_match_ua_client_hints(
 		true,
 		a->valid_userAgent ? a->userAgent : NULL,
 		exception);
-	return printMatch(ctx, state, a->properties, results, exception);
+	return printMatch(
+		ctx,
+		getDelimiter(a->arg1, state),
+		a->properties,
+		results,
+		exception);
 }
 
 /**

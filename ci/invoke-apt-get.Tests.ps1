@@ -24,18 +24,53 @@ Describe 'invoke-apt-get.ps1' {
     }
 
     It 'runs apt-get once under timeout, with the apt time limits, when it succeeds' {
-        & $script:Script -Arguments 'install', 'make' -Seconds 300 | Out-Null
+        & $script:Script -Arguments 'update' -Seconds 120 | Out-Null
 
         $script:Calls.Count | Should -Be 1
         $call = $script:Calls[0]
         $call[0] | Should -Be 'timeout'
-        $call | Should -Contain '300'
+        $call | Should -Contain '120'
         $call | Should -Contain 'apt-get'
         $call | Should -Contain '-y'
         $call | Should -Contain 'Acquire::Retries=3'
         $call | Should -Contain 'Acquire::http::Timeout=30'
         $call | Should -Contain 'Acquire::https::Timeout=30'
-        $call[-2..-1] | Should -Be @('install', 'make')
+        $call[-1] | Should -Be 'update'
+    }
+
+    It 'downloads under the attempt limit, then installs once under the install limit' {
+        & $script:Script -Arguments 'install', '--no-install-recommends', 'make' `
+            -Seconds 120 -InstallSeconds 600 | Out-Null
+
+        $script:Calls.Count | Should -Be 2
+        $script:Calls[0] | Should -Contain '120'
+        $script:Calls[0][-4..-1] | Should -Be @(
+            'install', '--download-only', '--no-install-recommends', 'make')
+        $script:Calls[1] | Should -Contain '600'
+        $script:Calls[1] | Should -Not -Contain '--download-only'
+        $script:Calls[1][-3..-1] | Should -Be @(
+            'install', '--no-install-recommends', 'make')
+    }
+
+    It 'downloads again when the time limit ends a download, and installs once' {
+        $script:ExitCodes.Enqueue(124)
+        $script:ExitCodes.Enqueue(124)
+
+        & $script:Script -Arguments 'install', 'make' | Out-Null
+
+        $script:Calls.Count | Should -Be 4
+        0..2 | ForEach-Object { $script:Calls[$_] | Should -Contain '--download-only' }
+        $script:Calls[3] | Should -Not -Contain '--download-only'
+        $script:Calls[3] | Should -Contain '300'
+    }
+
+    It 'fails when the install from the downloaded packages fails, without running it again' {
+        $script:ExitCodes.Enqueue(0)
+        $script:ExitCodes.Enqueue(100)
+
+        { & $script:Script -Arguments 'install', 'make' | Out-Null } |
+            Should -Throw '*install make*100*downloaded*'
+        $script:Calls.Count | Should -Be 2
     }
 
     It 'runs apt-get again when the time limit ends it' {
