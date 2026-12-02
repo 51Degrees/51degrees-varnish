@@ -15,7 +15,30 @@
 # the evidence records file for device detection. Each is the free file in
 # cxx/data when it is not set. IP Intelligence sends the addresses of
 # cxx/data/ip-intelligence/evidence.yml.
+#
+# The names earlier releases read still work, with a warning, after the
+# argument or name that replaced each: ENGINE and BUILD_PATH, which give the
+# engine and the modules folder when there are no arguments, DATA_FILE,
+# EVIDENCE for device detection, AB, CONCURRENCY and PASSES_PER_WORKER.
 set -u
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
+
+earlier=()
+for name in ENGINE BUILD_PATH DATA_FILE EVIDENCE AB CONCURRENCY PASSES_PER_WORKER; do
+	if [ -n "${!name:-}" ]; then
+		earlier+=("$name")
+	fi
+done
+if [ "${#earlier[@]}" -gt 0 ]; then
+	echo "Warning: ${earlier[*]} from an earlier release will be removed in a" \
+		"future release. Give the engine and the modules folder as arguments," \
+		"and name the files with _51DEGREES_DD_PATH, _51DEGREES_IPI_PATH and" \
+		"_51DEGREES_EVIDENCE_YAML." >&2
+	if [ "$#" -eq 0 ]; then
+		set -- "${ENGINE:-hash}" "${BUILD_PATH:-$HERE/../../..}"
+	fi
+fi
 
 if [ "$#" -ne 2 ] || { [ "$1" != "hash" ] && [ "$1" != "ipi" ]; }; then
 	echo "Usage: $0 hash|ipi /path/to/built/modules" >&2
@@ -24,18 +47,22 @@ fi
 engine=$1
 modules=$2
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
-DATA="$HERE/../../../cxx/data"
+DATA="${BUILD_PATH:-$HERE/../../..}/cxx/data"
 HOST=127.0.0.1:3000
-WORKERS=$(nproc)
-PASSES=$((20000 * WORKERS))
+WORKERS=${CONCURRENCY:-$(nproc)}
+PASSES=$((${PASSES_PER_WORKER:-20000} * WORKERS))
+AB=${AB:-./ApacheBench-prefix/src/ApacheBench-build/bin/ab}
 VCL="$PWD/perf.vcl"
 WORK="$PWD/varnish-work"
 
 rm -f results.json
 
 if [ "$engine" == "ipi" ]; then
-	FILE=${_51DEGREES_IPI_PATH:-$DATA/ip-intelligence/51Degrees-IPIV4AsnIpiV41.ipi}
+	FILE=${_51DEGREES_IPI_PATH:-${DATA_FILE:-$DATA/ip-intelligence/51Degrees-IPIV4AsnIpiV41.ipi}}
+	if [ -n "${EVIDENCE:-}" ]; then
+		echo "Warning: EVIDENCE is not read for ipi, which sends the" \
+			"addresses of cxx/data/ip-intelligence/evidence.yml." >&2
+	fi
 	# A record of the IP Intelligence evidence file holds one IP address,
 	# which is not a header. The address is sent as the User-Agent header,
 	# where the VCL reads it, so that each request carries a different
@@ -48,8 +75,8 @@ if [ "$engine" == "ipi" ]; then
 	fiftyonedegrees_ipi.start("'"$FILE"'");'
 	LOOKUP='set req.http.x-result = fiftyonedegrees_ipi.match("AsnName", req.http.user-agent);'
 else
-	FILE=${_51DEGREES_DD_PATH:-$DATA/device-detection/51Degrees-LiteV4.1.hash}
-	SOURCE=(-E "${_51DEGREES_EVIDENCE_YAML:-$DATA/device-detection/20000 Evidence Records.yml}")
+	FILE=${_51DEGREES_DD_PATH:-${DATA_FILE:-$DATA/device-detection/51Degrees-LiteV4.1.hash}}
+	SOURCE=(-E "${_51DEGREES_EVIDENCE_YAML:-${EVIDENCE:-$DATA/device-detection/20000 Evidence Records.yml}}")
 	IMPORT="import fiftyonedegrees;"
 	INIT='fiftyonedegrees.set_performance_profile("IN_MEMORY");
 	fiftyonedegrees.set_properties("IsMobile");
@@ -92,7 +119,7 @@ until [ "$(curl -o /dev/null -s -w '%{http_code}' "http://$HOST/")" == "200" ]; 
 	sleep 1
 done
 
-./ApacheBench-prefix/src/ApacheBench-build/bin/ab "${SOURCE[@]}" -q -c "$WORKERS" -n "$PASSES" "http://$HOST/" > process.out
+"$AB" "${SOURCE[@]}" -q -c "$WORKERS" -n "$PASSES" "http://$HOST/" > process.out
 
 kill "$VARNISH_PID"
 wait "$VARNISH_PID" 2>/dev/null
