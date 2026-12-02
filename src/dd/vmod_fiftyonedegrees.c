@@ -44,81 +44,105 @@
  */
 
 /**
- * Global structure available to the module.
+ * Frees the data set and the set headers, if start loaded them.
+ * @param state the state of the module for the VCL
  */
-vmodfod_global global = VMODFOD_DEFAULTGLOBAL;
-
-/**
- * Method used on shutdown to free the 51Degrees ResourceManager
- * and ConfigHash.
- * @param ptr pointer to the allocated memory to free.
- */
-void privResourceFree(void *ptr)
+static void freeDataSet(vmodfod_state *state)
 {
 	size_t i;
-	if (global.status == SUCCESS) {
-		ResourceManagerFree(global.manager);
-		for (i = 0; i < global.setHeadersCount; i++) {
-			free(global.setHeaders[i].propertyIndexes);
+	if (state->status == SUCCESS) {
+		ResourceManagerFree(&state->manager);
+		for (i = 0; i < state->setHeadersCount; i++) {
+			free(state->setHeaders[i].propertyIndexes);
 		}
-		free(global.setHeaders);
+		free(state->setHeaders);
+		state->setHeaders = NULL;
+		state->setHeadersCount = 0;
+		state->status = NOT_SET;
 	}
+}
+
+/**
+ * Called when the VCL is discarded. Frees the data set of that VCL alone.
+ * @param ptr the state of the module for the VCL
+ */
+static void stateFree(void *ptr)
+{
+	freeDataSet((vmodfod_state *)ptr);
 	free(ptr);
 }
 
-VMODFOD_PRIV_FREE(privResourceFree)
+VMODFOD_PRIV_FREE(stateFree)
 
 /**
- * VMOD init
- * Initialise the 51Degrees ResourceManager and ConfigHash by allocating
- * memory ready to be allocated.
+ * Allocates the state of the module when a VCL is loaded.
  * @param ctx the context
- * @param priv the private memory pointer for the module
+ * @param priv the private memory pointer for the VCL
  * @param e the event identifier
- * @return return code
+ * @return zero, or non-zero if the VCL must not be loaded
  */
 int VMODFOD_EVENT(init_function)(
 	const struct vrt_ctx *ctx,
 	struct vmod_priv *priv,
 	enum vcl_event_e e)
 {
+	vmodfod_state *state;
 	(void)ctx;
-	switch (e) {
-		case VCL_EVENT_LOAD:
-			// Allocate memory for both ResourceManager and ConfigHash objects
-			priv->priv = malloc(sizeof(ResourceManager) + sizeof(ConfigHash));
-			if (priv->priv == NULL)
-			{
-				fprintf(stderr,
-					"vmod_fiftyonedegrees: Insufficient memory allocated.\n");
-				return (-1);
-			}
-			else
-			{
-				// Point manager object to its allocate memory
-				global.manager = (ResourceManager *)priv->priv;
-				// Point config object to its allocate memory
-				global.config = (ConfigHash *)(global.manager + 1);
-				// Set the callback function which will be called when the
-				// module is discarded
-				VMODFOD_PRIV_SET_FREE(priv, privResourceFree);
-				return (0);
-			}
-		default:
-			return (0);
+	if (e == VCL_EVENT_LOAD) {
+		state = (vmodfod_state *)calloc(1, sizeof(vmodfod_state));
+		if (state == NULL) {
+			fprintf(stderr,
+				"vmod_fiftyonedegrees: Insufficient memory allocated.\n");
+			return (-1);
+		}
+		state->performanceProfile = "DEFAULT";
+		state->propertyDelimiter = ",";
+		state->status = NOT_SET;
+		priv->priv = state;
+		VMODFOD_PRIV_SET_FREE(priv, stateFree);
 	}
 	return (0);
 }
 
 /**
+ * Gets the state of the module for the VCL, if start has loaded its data set.
+ * @param ctx the context
+ * @param priv the private memory pointer for the VCL
+ * @return the state, or NULL if there is no data set
+ */
+static vmodfod_state *getStarted(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv)
+{
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
+	if (state == NULL || state->status != SUCCESS) {
+		if (ctx->vsl != NULL) {
+			VSLb(ctx->vsl, SLT_VCL_Error,
+				"vmod_fiftyonedegrees: start has not loaded a data set");
+		}
+		else {
+			fprintf(stderr,
+				"vmod_fiftyonedegrees: start has not loaded a data set\n");
+		}
+		return NULL;
+	}
+	return state;
+}
+
+/**
  * Method used to get string from the strings collection of the 51Degrees dataset.
+ * @param manager the manager holding the data set
  * @param offset the offset of the string in the strings collection
  * @param buffer the buffer to store the string
  * @param bufferSize the size of the buffer
  * @return the number of written characters or 0 if no characters
  * has been written.
  */
-static unsigned getString(const int32_t offset, char *buffer, unsigned bufferSize)
+static unsigned getString(
+	ResourceManager *manager,
+	const int32_t offset,
+	char *buffer,
+	unsigned bufferSize)
 {
 	// Number of written characters
 	unsigned n;
@@ -130,7 +154,7 @@ static unsigned getString(const int32_t offset, char *buffer, unsigned bufferSiz
 	// Reset the data structure in the item
 	DataReset(&item.data);
 	// Fetch a safe reference to the dataset
-	dataset = DataSetHashGet(global.manager);
+	dataset = DataSetHashGet(manager);
 	
 	// Obtain the string item
 	EXCEPTION_CREATE;
@@ -160,9 +184,12 @@ static unsigned getString(const int32_t offset, char *buffer, unsigned bufferSiz
  * VMOD function
  * Get the name of the dataset
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @return dataset name
  */
-VCL_STRING vmod_get_dataset_name(const struct vrt_ctx *ctx)
+VCL_STRING vmod_get_dataset_name(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv)
 {
 	// The pointer in workspace memory to print to
 	char *p;
@@ -171,14 +198,18 @@ VCL_STRING vmod_get_dataset_name(const struct vrt_ctx *ctx)
 	unsigned u, v;
 
 	DataSetHash *dataset;
+	vmodfod_state *state = getStarted(ctx, priv);
+	if (state == NULL) {
+		return (NULL);
+	}
 
 	// Reserved some workspace
 	u = vmodfodReserve(ctx->ws, &p);
 
 	// Get a safe reference to the dataset
-	dataset = DataSetHashGet(global.manager);
+	dataset = DataSetHashGet(&state->manager);
 
-	v = getString(dataset->header.nameOffset, p, u);
+	v = getString(&state->manager, dataset->header.nameOffset, p, u);
 	if (v == 0 || v > u) {
 		// Release the safe reference
 		DataSetHashRelease(dataset);
@@ -197,9 +228,12 @@ VCL_STRING vmod_get_dataset_name(const struct vrt_ctx *ctx)
  * VMOD function
  * Get the format of the dataset
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @return format
  */
-VCL_STRING vmod_get_dataset_format(const struct vrt_ctx *ctx)
+VCL_STRING vmod_get_dataset_format(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv)
 {
 	// The pointer in workspace memory to print to
 	char *p;
@@ -208,14 +242,18 @@ VCL_STRING vmod_get_dataset_format(const struct vrt_ctx *ctx)
 	unsigned u, v;
 
 	DataSetHash *dataset;
+	vmodfod_state *state = getStarted(ctx, priv);
+	if (state == NULL) {
+		return (NULL);
+	}
 
 	// Reserved some workspace
 	u = vmodfodReserve(ctx->ws, &p);
 
 	// Get a safe reference to the dataset
-	dataset = DataSetHashGet(global.manager);
+	dataset = DataSetHashGet(&state->manager);
 
-	v = getString(dataset->header.formatOffset, p, u);
+	v = getString(&state->manager, dataset->header.formatOffset, p, u);
 	if (v == 0 || v > u) {
 		// Release the safe reference
 		DataSetHashRelease(dataset);
@@ -234,18 +272,25 @@ VCL_STRING vmod_get_dataset_format(const struct vrt_ctx *ctx)
  * VMOD function
  * Get the published date of the dataset
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @return published date
  */
-VCL_STRING vmod_get_dataset_published_date(const struct vrt_ctx *ctx)
+VCL_STRING vmod_get_dataset_published_date(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv)
 {
 	char *p;
 	unsigned u, v;
 
 	DataSetHash *dataset;
+	vmodfod_state *state = getStarted(ctx, priv);
+	if (state == NULL) {
+		return (NULL);
+	}
 
 	u = vmodfodReserve(ctx->ws, &p);
 
-	dataset = DataSetHashGet(global.manager);
+	dataset = DataSetHashGet(&state->manager);
 	v = snprintf(p, u, "%d-%d-%d",
 		dataset->header.published.year,
 		(int)dataset->header.published.month,
@@ -266,24 +311,34 @@ VCL_STRING vmod_get_dataset_published_date(const struct vrt_ctx *ctx)
  * VMOD Function
  * Set the properties which should be initialised in the dataset.
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @param properties the list of required properties
  */
-void vmod_set_properties(const struct vrt_ctx *ctx, VCL_STRING properties)
+void vmod_set_properties(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
+	VCL_STRING properties)
 {
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
 	(void)ctx;
-	global.requiredProperties = properties;
+	state->requiredProperties = properties;
 }
 
 /**
  * VMOD Function
  * Set the delimiter to use when returning values for multiple properties.
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @param delimiter the delimiter string to use
  */
-void vmod_set_delimiter(const struct vrt_ctx *ctx, VCL_STRING delimiter)
+void vmod_set_delimiter(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
+	VCL_STRING delimiter)
 {
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
 	(void)ctx;
-	global.propertyDelimiter = delimiter;
+	state->propertyDelimiter = delimiter;
 }
 
 /**
@@ -291,25 +346,35 @@ void vmod_set_delimiter(const struct vrt_ctx *ctx, VCL_STRING delimiter)
  * Set the performance profile which dictates how Device Detection 
  * allocates memory and manage data.
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @param performanceProfile the performance profile string
  */
-void vmod_set_performance_profile(const struct vrt_ctx *ctx, VCL_STRING performanceProfile)
+void vmod_set_performance_profile(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
+	VCL_STRING performanceProfile)
 {
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
 	(void)ctx;
-	global.performanceProfile = performanceProfile;
+	state->performanceProfile = performanceProfile;
 }
 
 /**
  * VMOD Function
  * Set the drift value to allow substrings to be matched at a wider range.
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @param drift the drift value
  */
-void vmod_set_drift(const struct vrt_ctx *ctx, VCL_INT drift)
+void vmod_set_drift(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
+	VCL_INT drift)
 {
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
 	(void)ctx;
-	global.drift.value = drift;
-	global.drift.set = true;
+	state->drift.value = drift;
+	state->drift.set = true;
 }
 
 /**
@@ -317,65 +382,90 @@ void vmod_set_drift(const struct vrt_ctx *ctx, VCL_INT drift)
  * Set the difference value to allow User-Agents where characters are slightly
  * different from what is expected.
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @param difference the difference value
  */
-void vmod_set_difference(const struct vrt_ctx *ctx, VCL_INT difference)
+void vmod_set_difference(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
+	VCL_INT difference)
 {
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
 	(void)ctx;
-	global.difference.value = difference;
-	global.difference.set = true;
+	state->difference.value = difference;
+	state->difference.set = true;
 }
 
 /**
  * VMOD Function
  * Set whether unmatched result should be allowed.
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @param allowUnmatched the indication string (YES/NO)
  */ 
-void vmod_set_allow_unmatched(const struct vrt_ctx *ctx, VCL_STRING allowUnmatched)
+void vmod_set_allow_unmatched(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
+	VCL_STRING allowUnmatched)
 {
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
 	(void)ctx;
-	global.allowUnmatched.value = VMODFOD_GET_BOOL(allowUnmatched);
-	global.allowUnmatched.set = true;
+	state->allowUnmatched.value = VMODFOD_GET_BOOL(allowUnmatched);
+	state->allowUnmatched.set = true;
 }
 
 /**
  * VMOD Function
  * Set whether performance optimized graph should be used.
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @param usePerformanceGraph the indication string (YES/NO)
  */
-void vmod_set_use_performance_graph(const struct vrt_ctx *ctx, VCL_STRING usePerformanceGraph)
+void vmod_set_use_performance_graph(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
+	VCL_STRING usePerformanceGraph)
 {
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
 	(void)ctx;
-	global.usePerformanceGraph.value = VMODFOD_GET_BOOL(usePerformanceGraph);
-	global.usePerformanceGraph.set = true;
+	state->usePerformanceGraph.value = VMODFOD_GET_BOOL(usePerformanceGraph);
+	state->usePerformanceGraph.set = true;
 }
 
 /**
  * VMOD Function
  * Set whether predictive optimized graph should be used.
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @param usePredictiveGraph the indication string (YES/NO)
  */
-void vmod_set_use_predictive_graph(const struct vrt_ctx *ctx, VCL_STRING usePredictiveGraph)
+void vmod_set_use_predictive_graph(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
+	VCL_STRING usePredictiveGraph)
 {
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
 	(void)ctx;
-	global.usePredictiveGraph.value = VMODFOD_GET_BOOL(usePredictiveGraph);
-	global.usePredictiveGraph.set = true;
+	state->usePredictiveGraph.value = VMODFOD_GET_BOOL(usePredictiveGraph);
+	state->usePredictiveGraph.set = true;
 }
 
 /**
  * VMOD Function
  * Set the maximum number of expected concurrent requests.
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @param concurrency the maximum number of expected concurrent requests
  */
-void vmod_set_max_concurrency(const struct vrt_ctx *ctx, VCL_INT concurrency)
+void vmod_set_max_concurrency(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
+	VCL_INT concurrency)
 {
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
 	(void)ctx;
-	global.maxConcurrency.value = concurrency;
-	global.maxConcurrency.set = true;
+	state->maxConcurrency.value = concurrency;
+	state->maxConcurrency.set = true;
 }
 
 /**
@@ -408,82 +498,90 @@ static void logExceptionMessage(Exception *exception)
 
 /**
  * Method to print appropriate error message
+ * @param status the status returned when the data file was loaded
  * @param filePath path to the data file
  */
-static void loadFileError(const char *filePath)
+static void loadFileError(StatusCode status, const char *filePath)
 {
-	// Get message corresponding to the global status
+	const char *message = StatusGetMessage(status, filePath);
 	fprintf(stderr,
 		VMODFOD_MSG_FORMAT,
-		StatusGetMessage(global.status, filePath));
+		message == NULL ? "The data file could not be used." : message);
+	if (message != NULL) {
+		fiftyoneDegreesFree((void *)message);
+	}
 }
 
 /**
  * Method to print appropriate error message and then terminate
+ * @param status the status returned when the data file was loaded
  * @param filePath path to the data file
  */
-static void loadFileErrorAbort(const char *filePath)
+static void loadFileErrorAbort(StatusCode status, const char *filePath)
 {
-	loadFileError(filePath);
+	loadFileError(status, filePath);
 	abort();
 }
 
 /**
  * Method used to init a ConfigHash object
+ * @param state the state of the module for the VCL
  */
-static void initConfig()
+static void initConfig(vmodfod_state *state)
 {
+	ConfigHash *config = &state->config;
+
 	// Init the base config using the performance profile
-	if (strcmp(global.performanceProfile, "IN_MEMORY") == 0)
+	if (strcmp(state->performanceProfile, "IN_MEMORY") == 0)
 	{
-		*global.config = HashInMemoryConfig;
+		*config = HashInMemoryConfig;
 	}
-	else if (strcmp(global.performanceProfile, "HIGH_PERFORMANCE") == 0)
+	else if (strcmp(state->performanceProfile, "HIGH_PERFORMANCE") == 0)
 	{
-		*global.config = HashHighPerformanceConfig;
+		*config = HashHighPerformanceConfig;
 	}
-	else if (strcmp(global.performanceProfile, "LOW_MEMORY") == 0)
+	else if (strcmp(state->performanceProfile, "LOW_MEMORY") == 0)
 	{
-		*global.config = HashLowMemoryConfig;
+		*config = HashLowMemoryConfig;
 	}
-	else if (strcmp(global.performanceProfile, "BALANCED") == 0)
+	else if (strcmp(state->performanceProfile, "BALANCED") == 0)
 	{
-		*global.config = HashBalancedConfig;
+		*config = HashBalancedConfig;
 	}
 	else
 	{
-		if (strcmp(global.performanceProfile, "DEFAULT") != 0)
+		if (strcmp(state->performanceProfile, "DEFAULT") != 0)
 			fprintf(stderr,
 				VMODFOD_UNRECOGNIZED_PERF_PROFILE_MSG_FORMAT,
-				global.performanceProfile);
-		*global.config = HashDefaultConfig;
+				state->performanceProfile);
+		*config = HashDefaultConfig;
 	}
 
 	// Update the config options with explicitly set values
-	if (global.drift.set) {
-		global.config->drift = global.drift.value;
+	if (state->drift.set) {
+		config->drift = state->drift.value;
 	}
-	if (global.difference.set) {
-		global.config->difference = global.difference.value;
+	if (state->difference.set) {
+		config->difference = state->difference.value;
 	}
-	if (global.usePerformanceGraph.set) {
-		global.config->usePerformanceGraph = global.usePerformanceGraph.value;
+	if (state->usePerformanceGraph.set) {
+		config->usePerformanceGraph = state->usePerformanceGraph.value;
 	}
-	if (global.usePredictiveGraph.set) {
-		global.config->usePredictiveGraph = global.usePredictiveGraph.value;
+	if (state->usePredictiveGraph.set) {
+		config->usePredictiveGraph = state->usePredictiveGraph.value;
 	}
-	if (global.allowUnmatched.set) {
-		global.config->b.allowUnmatched = global.allowUnmatched.value;
+	if (state->allowUnmatched.set) {
+		config->b.allowUnmatched = state->allowUnmatched.value;
 	}
-	if (global.maxConcurrency.set) {
-		global.config->strings.concurrency = global.maxConcurrency.value;
-		global.config->components.concurrency = global.maxConcurrency.value;
-		global.config->maps.concurrency = global.maxConcurrency.value;
-		global.config->properties.concurrency = global.maxConcurrency.value;
-		global.config->values.concurrency = global.maxConcurrency.value;
-		global.config->profiles.concurrency = global.maxConcurrency.value;
-		global.config->nodes.concurrency = global.maxConcurrency.value;
-		global.config->profileOffsets.concurrency = global.maxConcurrency.value;
+	if (state->maxConcurrency.set) {
+		config->strings.concurrency = state->maxConcurrency.value;
+		config->components.concurrency = state->maxConcurrency.value;
+		config->maps.concurrency = state->maxConcurrency.value;
+		config->properties.concurrency = state->maxConcurrency.value;
+		config->values.concurrency = state->maxConcurrency.value;
+		config->profiles.concurrency = state->maxConcurrency.value;
+		config->nodes.concurrency = state->maxConcurrency.value;
+		config->profileOffsets.concurrency = state->maxConcurrency.value;
 	}
 }
 
@@ -511,13 +609,17 @@ static int getSetHeaderIndex(
 	return -1;
 }
 
-static void initSetHeaders()
+/**
+ * Finds the response headers the data set has SetHeader properties for.
+ * @param state the state of the module for the VCL
+ */
+static void initSetHeaders(vmodfod_state *state)
 {
 	vmodfod_setHeader *setHeader;
 	int i, setHeaderCount = 0;
 	uint32_t propertyIndex;
 	const char *propertyName, *headerName;
-	DataSetHash *dataSet = DataSetHashGet(global.manager);
+	DataSetHash *dataSet = DataSetHashGet(&state->manager);
 
 	// Allocate more than we need here as it'll be freed by the end of the
 	// function anyway.
@@ -554,24 +656,24 @@ static void initSetHeaders()
 	}
 
 	// Allocate some space.
-	global.setHeaders = (vmodfod_setHeader*)malloc(sizeof(vmodfod_setHeader) * setHeaderCount);
-	if (global.setHeaders == NULL) {
+	state->setHeaders = (vmodfod_setHeader*)malloc(sizeof(vmodfod_setHeader) * setHeaderCount);
+	if (state->setHeaders == NULL) {
 		fprintf(stderr,
 			"vmod_fiftyonedegrees: Insufficient memory allocated.\n");
 		abort();
 	}
 
-	global.setHeadersCount = setHeaderCount;
+	state->setHeadersCount = setHeaderCount;
 
 	// Set the header names.
 	for (i = 0; i < setHeaderCount; i++) {
 		// This doesn't need to be allocated in separate memory
 		// as it won't be freed from the available properties.
-		global.setHeaders[i].name = headerNames[i];
+		state->setHeaders[i].name = headerNames[i];
 		// Set this to zero so we know where we are while filling.
-		global.setHeaders[i].propertyCount = 0;
-		global.setHeaders[i].propertyIndexes = (int*)malloc(sizeof(int) *  propertyCounts[i]);
-		if (global.setHeaders[i].propertyIndexes == NULL) {
+		state->setHeaders[i].propertyCount = 0;
+		state->setHeaders[i].propertyIndexes = (int*)malloc(sizeof(int) *  propertyCounts[i]);
+		if (state->setHeaders[i].propertyIndexes == NULL) {
 			fprintf(stderr,
 				"vmod_fiftyonedegrees: Insufficient memory allocated.\n");
 			abort();
@@ -588,7 +690,7 @@ static void initSetHeaders()
 			propertyName,
 			"SetHeader", strlen("SetHeader")) == 0) {
 				headerName = skipComponentName(propertyName + strlen("SetHeader"));
-				setHeader = &global.setHeaders[getSetHeaderIndex(headerNames, headerName, setHeaderCount)];
+				setHeader = &state->setHeaders[getSetHeaderIndex(headerNames, headerName, setHeaderCount)];
 				setHeader->propertyIndexes[setHeader->propertyCount] =
 					dataSet->b.b.available->items[propertyIndex].requiredPropertyIndex;
 				setHeader->propertyCount++;
@@ -603,34 +705,42 @@ static void initSetHeaders()
  * VMOD Function
  * Start the 51Degrees module using the data file provided.
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @param filePath the path to the data file to be used
  */
-void vmod_start(const struct vrt_ctx *ctx, VCL_STRING filePath)
+void vmod_start(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
+	VCL_STRING filePath)
 {
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
 	(void)ctx;
 	EXCEPTION_CREATE;
 	PropertiesRequired properties = PropertiesDefault;
-	properties.string = global.requiredProperties;
+	properties.string = state->requiredProperties;
+
+	// A later start in the same VCL replaces the data set.
+	freeDataSet(state);
 
 	// Initialise the config object
-	initConfig();
+	initConfig(state);
 
 	// Initialise the resource manager
-	global.status = HashInitManagerFromFile(
-		global.manager,
-		global.config,
+	state->status = HashInitManagerFromFile(
+		&state->manager,
+		&state->config,
 		&properties,
 		filePath,
 		exception);
 	EXCEPTION_THROW;
-	
-	if (global.status != SUCCESS) {
+
+	if (state->status != SUCCESS) {
 		// The initialisation was unsuccessful,
 		// throw the correct error message and abort
-		loadFileErrorAbort(filePath);
+		loadFileErrorAbort(state->status, filePath);
 	}
 
-	initSetHeaders();
+	initSetHeaders(state);
 }
 
 /**
@@ -638,30 +748,35 @@ void vmod_start(const struct vrt_ctx *ctx, VCL_STRING filePath)
  * Reload resource manager using the input file path. If no file path is given,
  * the original data file will be used.
  * @param ctx the context
- * @param a the vmod argument which contains the file path. 
+ * @param a the vmod argument which contains the private memory pointer for
+ * the VCL and the file path.
  */
 void vmod_reload(const struct vrt_ctx *ctx, struct VARGS(reload) *a) {
-	(void)ctx;
 	const char *filePath;
+	StatusCode status;
+	vmodfod_state *state = getStarted(ctx, a->arg1);
+	if (state == NULL) {
+		return;
+	}
 
 	EXCEPTION_CREATE
 	// Check if a file path is given
 	if (a->valid_filePath) {
 		filePath = a->filePath;
 		// Reload the manager from the given file
-		global.status = HashReloadManagerFromFile(
-			global.manager,
+		status = HashReloadManagerFromFile(
+			&state->manager,
 			filePath,
 			exception);
 	}
 	else
 	{
 		// Get a safe reference to dataset
-		DataSetBase *dataset = DataSetGet(global.manager);
+		DataSetBase *dataset = DataSetGet(&state->manager);
 		filePath = dataset->masterFileName;
 		// Reload the manager from the original file
-		global.status = HashReloadManagerFromOriginalFile(
-			global.manager,
+		status = HashReloadManagerFromOriginalFile(
+			&state->manager,
 			exception);
 		// Release the safe reference
 		DataSetRelease(dataset);
@@ -671,13 +786,10 @@ void vmod_reload(const struct vrt_ctx *ctx, struct VARGS(reload) *a) {
 		logExceptionMessage(exception);
 	}
 
-	if (global.status != SUCCESS) {
-		// Print out an error.
-		loadFileError(filePath);
-		// Reload failed but the old one will still be left in place
-		// Thus, reset the status to success so the manager can be
-		// freed when the module is discarded.
-		global.status = SUCCESS;
+	if (status != SUCCESS) {
+		// The data set already loaded stays in use, so the state is
+		// unchanged.
+		loadFileError(status, filePath);
 	}
 }
 
@@ -1011,6 +1123,7 @@ unsigned getValue(
  * @param results the matched results to get the values from
  * @param propertiesArray the array of property names to write the values of
  * @param propertiesCount the number of properties in the array
+ * @param delimiter the string to write between the values of properties
  * @return the number of characters written, excluding the null terminator,
  * or u if the values do not fit
  */
@@ -1019,7 +1132,8 @@ static unsigned printValuesToWorkspace(
 	unsigned u,
 	ResultsHash *results,
 	char **propertiesArray,
-	int propertiesCount)
+	int propertiesCount,
+	const char *delimiter)
 {
 	int i;
 	unsigned v = 0;
@@ -1031,7 +1145,7 @@ static unsigned printValuesToWorkspace(
 	for (i = 0; i < propertiesCount; i++)
 	{
 		if (i != 0) {
-			v += snprintf(p + v, u - v, "%s", global.propertyDelimiter);
+			v += snprintf(p + v, u - v, "%s", delimiter);
 			if (v >= u) {
 				// No space left for the rest of the values.
 				return u;
@@ -1053,6 +1167,7 @@ static unsigned printValuesToWorkspace(
  * requested for the matched device
  * @param ctx the context (the User-Agent does not come from here in this
  * instance, it is instead provided as an argument)
+ * @param priv the private memory pointer for the VCL
  * @param userAgent the User-Agent string to match
  * @param propertyInputString the list of property names to return the values
  * @return the values of the requested properties for the device matched with
@@ -1060,6 +1175,7 @@ static unsigned printValuesToWorkspace(
  */
 VCL_STRING vmod_match_single(
 	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
 	VCL_STRING userAgent,
 	VCL_STRING propertyInputString)
 {
@@ -1072,6 +1188,11 @@ VCL_STRING vmod_match_single(
 	int propertiesCount;
 	char **propertiesArray;
 	char *propertiesString, *returnString;
+
+	vmodfod_state *state = getStarted(ctx, priv);
+	if (state == NULL) {
+		return (NULL);
+	}
 
 	// Reserve some workspace.
 	u = vmodfodReserve(ctx->ws, &p);
@@ -1106,7 +1227,12 @@ VCL_STRING vmod_match_single(
 	returnString = p + v;
 
 	// Get a results instance to work on.
-	ResultsHash *results = ResultsHashCreate(global.manager, 0);
+	ResultsHash *results = ResultsHashCreate(&state->manager, 0);
+	if (results == NULL) {
+		fprintf(stderr, "vmod_fiftyonedegrees: Insufficient memory allocated.\n");
+		WS_Release(ctx->ws, 0);
+		return (NULL);
+	}
 
 	EXCEPTION_CREATE;
 	// Carries out a match for the input User-Agent. VCL gives no string for a
@@ -1132,7 +1258,8 @@ VCL_STRING vmod_match_single(
 		u - v,
 		results,
 		propertiesArray,
-		propertiesCount);
+		propertiesCount,
+		state->propertyDelimiter);
 	// Skip over the null terminator
 	v++;
 
@@ -1501,6 +1628,7 @@ static bool createEvidence(
  * Obtain the results from evidence in the request.
  * The results should be freed by ResultsHashFree to prevent memory leak
  * @param ctx the context
+ * @param manager the manager holding the data set of the VCL
  * @param clientHintsOnly true to leave out headers other than the User-Agent
  * and the User-Agent client hints
  * @param userAgent the User-Agent to use in place of the one in the request, or
@@ -1510,6 +1638,7 @@ static bool createEvidence(
  */
 static ResultsHash *obtainResults(
 	const struct vrt_ctx *ctx,
+	ResourceManager *manager,
 	bool clientHintsOnly,
 	const char *userAgent,
 	Exception *exception)
@@ -1519,7 +1648,7 @@ static ResultsHash *obtainResults(
 
 	// Create a results instance to work on. Any number other than zero enables
 	// overrides, and the list is sized for the data set.
-	results = ResultsHashCreate(global.manager, 1);
+	results = ResultsHashCreate(manager, 1);
 	if (results == NULL) {
 		return NULL;
 	}
@@ -1548,20 +1677,23 @@ static ResultsHash *obtainResults(
  * Obtain the results from all the evidence in the request.
  * The results should be freed by ResultsHashFree to prevent memory leak
  * @param ctx the context
+ * @param manager the manager holding the data set of the VCL
  * @param exception the exception object
  * @return the results, or NULL if there was not enough memory
  */
 ResultsHash *obtainResultsFromAvailableHeaders(
 	const struct vrt_ctx *ctx,
+	ResourceManager *manager,
 	Exception *exception)
 {
-	return obtainResults(ctx, false, NULL, exception);
+	return obtainResults(ctx, manager, false, NULL, exception);
 }
 
 /**
  * Write the values of the requested properties to the workspace, and free the
  * results.
  * @param ctx the context
+ * @param state the state of the module for the VCL
  * @param propertyInputString the list of property names to return the values
  * @param results the results of the match, or NULL if they could not be created
  * @param exception the exception from the match
@@ -1569,6 +1701,7 @@ ResultsHash *obtainResultsFromAvailableHeaders(
  */
 static VCL_STRING printMatch(
 	const struct vrt_ctx *ctx,
+	vmodfod_state *state,
 	VCL_STRING propertyInputString,
 	ResultsHash *results,
 	Exception *exception)
@@ -1634,7 +1767,8 @@ static VCL_STRING printMatch(
 		u - v,
 		results,
 		propertiesArray,
-		propertiesCount);
+		propertiesCount,
+		state->propertyDelimiter);
 
 	// Skip over the null terminator.
 	v++;
@@ -1659,17 +1793,27 @@ static VCL_STRING printMatch(
  * and cookies, and return the values for the properties requested for the
  * matched device.
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @param propertyInputString the list of property names to return the values
  * @return the values of the requested properties for the device matched with
  * the request
  */
 VCL_STRING vmod_match_all(
 	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
 	VCL_STRING propertyInputString)
 {
+	ResultsHash *results;
+	vmodfod_state *state = getStarted(ctx, priv);
+	if (state == NULL) {
+		return (NULL);
+	}
 	EXCEPTION_CREATE;
-	ResultsHash *results = OBTAIN_RESULTS_FROM_AVAILABLE_HEADERS(ctx, exception);
-	return printMatch(ctx, propertyInputString, results, exception);
+	results = OBTAIN_RESULTS_FROM_AVAILABLE_HEADERS(
+		ctx,
+		&state->manager,
+		exception);
+	return printMatch(ctx, state, propertyInputString, results, exception);
 }
 
 /**
@@ -1678,21 +1822,28 @@ VCL_STRING vmod_match_all(
  * other headers, and return the values for the properties requested for the
  * matched device.
  * @param ctx the context
- * @param a the arguments, with the list of property names and the optional
- * User-Agent to use in place of the one in the request
+ * @param a the arguments, with the private memory pointer for the VCL, the
+ * list of property names and the optional User-Agent to use in place of the
+ * one in the request
  * @return the values of the requested properties for the matched device
  */
 VCL_STRING vmod_match_ua_client_hints(
 	const struct vrt_ctx *ctx,
 	struct VARGS(match_ua_client_hints) *a)
 {
+	ResultsHash *results;
+	vmodfod_state *state = getStarted(ctx, a->arg1);
+	if (state == NULL) {
+		return (NULL);
+	}
 	EXCEPTION_CREATE;
-	ResultsHash *results = obtainResults(
+	results = obtainResults(
 		ctx,
+		&state->manager,
 		true,
 		a->valid_userAgent ? a->userAgent : NULL,
 		exception);
-	return printMatch(ctx, a->properties, results, exception);
+	return printMatch(ctx, state, a->properties, results, exception);
 }
 
 /**
@@ -1774,15 +1925,25 @@ static VCL_STRING printJavascript(
  * Match the evidence in the HTTP request, and return the JavaScript in a
  * property, for serving to a browser.
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @param property the name of the JavaScript property
  * @return the JavaScript, or a comment if it is not available
  */
 VCL_STRING vmod_get_javascript_all(
 	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
 	VCL_STRING property)
 {
+	ResultsHash *results;
+	vmodfod_state *state = getStarted(ctx, priv);
+	if (state == NULL) {
+		return (VMODFOD_JAVASCRIPT_NOT_AVAILABLE);
+	}
 	EXCEPTION_CREATE;
-	ResultsHash *results = OBTAIN_RESULTS_FROM_AVAILABLE_HEADERS(ctx, exception);
+	results = OBTAIN_RESULTS_FROM_AVAILABLE_HEADERS(
+		ctx,
+		&state->manager,
+		exception);
 	return printJavascript(ctx, property, results, exception);
 }
 
@@ -1791,16 +1952,23 @@ VCL_STRING vmod_get_javascript_all(
  * Match a User-Agent, and return the JavaScript in a property, for serving to a
  * browser.
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @param userAgent the User-Agent string to match
  * @param property the name of the JavaScript property
  * @return the JavaScript, or a comment if it is not available
  */
 VCL_STRING vmod_get_javascript_single(
 	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
 	VCL_STRING userAgent,
 	VCL_STRING property)
 {
-	ResultsHash *results = ResultsHashCreate(global.manager, 0);
+	ResultsHash *results;
+	vmodfod_state *state = getStarted(ctx, priv);
+	if (state == NULL) {
+		return (VMODFOD_JAVASCRIPT_NOT_AVAILABLE);
+	}
+	results = ResultsHashCreate(&state->manager, 0);
 	EXCEPTION_CREATE;
 	if (results != NULL) {
 		ResultsHashFromUserAgent(
@@ -1874,8 +2042,9 @@ static unsigned printSetHeaderToWorkspace(
  * Set the response headers which are supported by the requesting browser. For example,
  * client-hint headers on newer versions of Chrome.
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  */
-void vmod_set_resp_headers(const struct vrt_ctx *ctx)
+void vmod_set_resp_headers(const struct vrt_ctx *ctx, struct vmod_priv *priv)
 {
 	size_t i;
 	vmodfod_setHeader *setHeader;
@@ -1891,6 +2060,11 @@ void vmod_set_resp_headers(const struct vrt_ctx *ctx)
 	// printed respectively.
 	unsigned u, v = 0;
 
+	vmodfod_state *state = getStarted(ctx, priv);
+	if (state == NULL) {
+		return;
+	}
+
 	// Reserve some workspace.
 	u = vmodfodReserve(ctx->ws, &p);
 
@@ -1899,7 +2073,10 @@ void vmod_set_resp_headers(const struct vrt_ctx *ctx)
 	EXCEPTION_CREATE;
 
 	// Get a results instance to work on.
-	ResultsHash *results = OBTAIN_RESULTS_FROM_AVAILABLE_HEADERS(ctx, exception);
+	ResultsHash *results = OBTAIN_RESULTS_FROM_AVAILABLE_HEADERS(
+		ctx,
+		&state->manager,
+		exception);
 	
 	// Check for no memory, or an exception, and return
 	if (results == NULL) {
@@ -1914,8 +2091,8 @@ void vmod_set_resp_headers(const struct vrt_ctx *ctx)
 		return;
 	}
 	
-	for (i = 0; i < global.setHeadersCount; i++) {
-		setHeader = &global.setHeaders[i];
+	for (i = 0; i < state->setHeadersCount; i++) {
+		setHeader = &state->setHeaders[i];
 		// Write the header to the workspace memory.
 		currentHeaderString = p + v;
 		headerLength = printSetHeaderToWorkspace(
@@ -1977,10 +2154,12 @@ void vmod_set_resp_headers(const struct vrt_ctx *ctx)
  * Gets a list of evidence from the request which will be used by the
  * match_all function, formatted as a JSON string
  * @param ctx the context to get the evidence from
+ * @param priv the private memory pointer for the VCL
  * @return the values of the evidence used by the match_all method
  */
 VCL_STRING vmod_evidence_used(
-	const struct vrt_ctx *ctx)
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv)
 {
 	uint32_t i;
 	// The pointer in workspace memory to print to.
@@ -1996,6 +2175,11 @@ VCL_STRING vmod_evidence_used(
 	EvidenceKeyValuePair *pair;
 	const char *prefix;
 
+	vmodfod_state *state = getStarted(ctx, priv);
+	if (state == NULL) {
+		return (NULL);
+	}
+
 	// Reserve some workspace.
 	u = vmodfodReserve(ctx->ws, &p);
 
@@ -2008,7 +2192,7 @@ VCL_STRING vmod_evidence_used(
 		return (NULL);
 	}
 
-	dataSet = DataSetHashGet(global.manager);
+	dataSet = DataSetHashGet(&state->manager);
 	if (!createEvidence(ctx, dataSet, false, NULL, &evidence)) {
 		DataSetHashRelease(dataSet);
 		WS_Release(ctx->ws, 0);
