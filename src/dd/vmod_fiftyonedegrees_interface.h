@@ -72,6 +72,8 @@ typedef struct vmodfod_state_t {
 								 every property. */
 	char *propertyDelimiter; /**< The delimiter to use when returning value strings, owned by
 								the state. */
+	bool delimiterSet; /**< Whether the VCL set the delimiter, so that a VCL using another
+						  VCL's state joins its values with its own delimiter. */
 	char **retired; /**< Settings replaced outside vcl_init, kept until the state is freed
 					   because a request may still be reading them. */
 	size_t retiredCount; /**< Number of strings in retired. */
