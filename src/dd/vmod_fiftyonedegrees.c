@@ -60,6 +60,12 @@ static vmodfod_state *started = NULL;
 static unsigned long startCount = 0;
 
 /**
+ * Counts the calls of set_delimiter in every VCL, so the delimiter set most
+ * recently can be found.
+ */
+static unsigned long delimiterCount = 0;
+
+/**
  * Adds the state to the list of started states. Call with startedLock held.
  * @param state the state of the module for the VCL
  */
@@ -264,8 +270,10 @@ static vmodfod_state *getStarted(
 
 /**
  * Gets the delimiter a VCL's values are joined with. That is the delimiter
- * of the state whose data set the VCL uses, unless that is another VCL's
- * state and the VCL has set a delimiter of its own.
+ * of the state whose data set the VCL uses. A VCL that uses another VCL's
+ * state, such as a labelled VCL, uses its own delimiter instead when it set
+ * one more recently than that VCL did, as the delimiter set last applied
+ * when every VCL shared one.
  * @param priv the private memory pointer for the VCL
  * @param used the state getStarted returned for the VCL
  * @return the delimiter
@@ -274,7 +282,8 @@ static const char *getDelimiter(struct vmod_priv *priv, vmodfod_state *used)
 {
 	vmodfod_state *own = (vmodfod_state *)priv->priv;
 	if (own != NULL && own != used &&
-		__atomic_load_n(&own->delimiterSet, __ATOMIC_ACQUIRE)) {
+		__atomic_load_n(&own->delimiterOrder, __ATOMIC_ACQUIRE) >
+		__atomic_load_n(&used->delimiterOrder, __ATOMIC_ACQUIRE)) {
 		return own->propertyDelimiter;
 	}
 	return used->propertyDelimiter;
@@ -571,7 +580,10 @@ void vmod_set_delimiter(
 	vmodfod_state *state = (vmodfod_state *)priv->priv;
 	setString(ctx, state, &state->propertyDelimiter, delimiter, false);
 	if (delimiter != NULL) {
-		__atomic_store_n(&state->delimiterSet, true, __ATOMIC_RELEASE);
+		__atomic_store_n(
+			&state->delimiterOrder,
+			__atomic_add_fetch(&delimiterCount, 1, __ATOMIC_ACQ_REL),
+			__ATOMIC_RELEASE);
 	}
 }
 

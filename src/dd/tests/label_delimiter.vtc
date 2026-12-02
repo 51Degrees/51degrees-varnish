@@ -23,8 +23,8 @@
 varnishtest "A labelled VCL that leaves start to the top VCL keeps its own delimiter"
 
 # A VCL that uses another VCL's data set, because it does not call start,
-# still joins its values with the delimiter it set itself. The top VCL keeps
-# its own.
+# joins its values with the delimiter it set itself when the top VCL sets
+# none. The top VCL keeps its own, as each VCL's settings are its own.
 
 server s1 -repeat 4 {
 	rxreq
