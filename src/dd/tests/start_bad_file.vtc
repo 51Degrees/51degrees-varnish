@@ -60,8 +60,11 @@ ${vcache} v1 -errvcl "start needs the path" {
 	}
 }
 
-# Varnish is still running, and a good file loads. A start from a request
-# with a file that cannot be used fails that request only.
+# Varnish is still running, and a good file loads. In a VCL with a data set
+# of its own, a start from a request with a file that cannot be used, a path
+# from a header the request does not have, or an empty path keeps that data
+# set in use. A reload with a path from a missing header reloads the original
+# file.
 ${vcache} v1 -vcl+backend {
 	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
 	sub vcl_init {
@@ -71,6 +74,15 @@ ${vcache} v1 -vcl+backend {
 		if (req.url == "/bad") {
 			fiftyonedegrees.start("${tmpdir}/old.hash");
 		}
+		if (req.url == "/unset") {
+			fiftyonedegrees.start(req.http.x-no-such-header);
+		}
+		if (req.url == "/empty") {
+			fiftyonedegrees.start("");
+		}
+		if (req.url == "/reload-unset") {
+			fiftyonedegrees.reload(req.http.x-no-such-header);
+		}
 	}
 	sub vcl_deliver {
 		set resp.http.values = fiftyonedegrees.match_all("IsMobile,PlatformName");
@@ -79,6 +91,18 @@ ${vcache} v1 -vcl+backend {
 
 client c1 {
 	txreq -url "/bad" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.values == "False,Windows"
+	txreq -url "/unset" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.values == "False,Windows"
+	txreq -url "/empty" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.values == "False,Windows"
+	txreq -url "/reload-unset" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
 	rxresp
 	expect resp.status == 200
 	expect resp.http.values == "False,Windows"

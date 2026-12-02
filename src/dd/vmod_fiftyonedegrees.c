@@ -914,19 +914,26 @@ void vmod_start(
 
 	pthread_mutex_lock(&state->lock);
 
+	if (filePath == NULL || *filePath == '\0') {
+		if (state->status == SUCCESS && ctx->method != VCL_MET_INIT) {
+			// The data set already loaded stays in use.
+			fprintf(stderr, VMODFOD_MSG_FORMAT,
+				"start needs the path of a data file.");
+		}
+		else {
+			VRT_fail(ctx,
+				"vmod_fiftyonedegrees: start needs the path of a data file.");
+		}
+		pthread_mutex_unlock(&state->lock);
+		return;
+	}
+
 	if (state->status == SUCCESS && ctx->method != VCL_MET_INIT) {
 		status = HashReloadManagerFromFile(
 			&state->manager,
 			filePath,
 			exception);
 		logReloadFailure(exception, status, filePath);
-		pthread_mutex_unlock(&state->lock);
-		return;
-	}
-
-	if (filePath == NULL || *filePath == '\0') {
-		VRT_fail(ctx,
-			"vmod_fiftyonedegrees: start needs the path of a data file.");
 		pthread_mutex_unlock(&state->lock);
 		return;
 	}
@@ -967,7 +974,7 @@ void vmod_start(
 /**
  * VMOD Function
  * Reload resource manager using the input file path. If no file path is given,
- * the original data file will be used.
+ * or it is empty, the original data file will be used.
  * @param ctx the context
  * @param a the vmod argument which contains the private memory pointer for
  * the VCL and the file path.
@@ -983,8 +990,9 @@ void vmod_reload(const struct vrt_ctx *ctx, struct VARGS(reload) *a) {
 
 	EXCEPTION_CREATE
 	pthread_mutex_lock(&state->lock);
-	// Check if a file path is given
-	if (a->valid_filePath) {
+	// A path that is not given, or is empty, reloads the original file, as
+	// in the IP Intelligence module.
+	if (a->valid_filePath && a->filePath != NULL && *a->filePath != '\0') {
 		// Reload the manager from the given file
 		status = HashReloadManagerFromFile(
 			&state->manager,

@@ -43,8 +43,8 @@ Description
 	Initialises the 51Degrees resource manager with the data file path
 	provided. If the file cannot be used, in vcl_init the VCL does not
 	load and Varnish carries on with the VCL it had. Outside vcl_init a
-	VCL that has a data set keeps it, and one that has none fails the
-	request.
+	VCL that has a data set of its own keeps it, and one that has
+	none of its own fails the request.
 Example
         ::
 
@@ -56,9 +56,10 @@ Return value
 	VOID
 Description
 	Reload the data set being used by the resource manager by using
-	the given data file path. If no data file path is given, the original
-	file path will be used. The data set is reloaded with the configuration
-	when the resource manager was first initialised.
+	the given data file path. If no data file path is given, or it is
+	empty, the original file path will be used. The data set is reloaded
+	with the configuration used when the resource manager was first
+	initialized.
 
 $Function STRING match_all(PRIV_VCL, STRING properties)
 
