@@ -90,9 +90,10 @@ typedef struct vmodfod_state_t {
 } vmodfod_state;
 
 /*
- * Convert string 'YES'|'NO' to corresponding boolean value
+ * Convert string 'YES'|'NO' to corresponding boolean value. A string that is
+ * not set, such as a header the request does not have, is 'NO'.
  */
-#define VMODFOD_GET_BOOL(s) strcmp(s, "YES") == 0 ? true : false
+#define VMODFOD_GET_BOOL(s) ((s) != NULL && strcmp((s), "YES") == 0)
 
 /* Forward declarations */
 bool RESULTS_HASH_GET_HAS_VALUES(

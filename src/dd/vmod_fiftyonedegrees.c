@@ -758,17 +758,6 @@ static void loadFileError(StatusCode status, const char *filePath)
 }
 
 /**
- * Method to print appropriate error message and then terminate
- * @param status the status returned when the data file was loaded
- * @param filePath path to the data file
- */
-static void loadFileErrorAbort(StatusCode status, const char *filePath)
-{
-	loadFileError(status, filePath);
-	abort();
-}
-
-/**
  * Method used to init a ConfigHash object
  * @param state the state of the module for the VCL
  */
@@ -881,11 +870,34 @@ static void logReloadFailure(
 }
 
 /**
+ * Fails the VCL method that called start, with the reason the data file
+ * could not be used. In vcl_init this stops the VCL loading, and Varnish
+ * carries on with the VCL it had. Elsewhere the request fails.
+ * @param ctx the context
+ * @param status the status of the load
+ * @param filePath the path to the data file
+ */
+static void startFailed(
+	const struct vrt_ctx *ctx,
+	StatusCode status,
+	const char *filePath)
+{
+	const char *message = StatusGetMessage(status, filePath);
+	VRT_fail(ctx, "vmod_fiftyonedegrees: %s",
+		message == NULL ? "The data file could not be used." : message);
+	if (message != NULL) {
+		fiftyoneDegreesFree((void *)message);
+	}
+}
+
+/**
  * VMOD Function
  * Start the 51Degrees module using the data file provided. In vcl_init, or
  * when the VCL has no data set, this loads the data set with the settings
  * made before it. Elsewhere requests may be using the data set, so a later
- * start replaces it with the given file as reload does.
+ * start replaces it with the given file as reload does, and keeps the data
+ * set in use if the file cannot be used. A load that cannot use the file
+ * fails the method that called start, as startFailed describes.
  * @param ctx the context
  * @param priv the private memory pointer for the VCL
  * @param filePath the path to the data file to be used
@@ -901,6 +913,20 @@ void vmod_start(
 	PropertiesRequired properties = PropertiesDefault;
 
 	pthread_mutex_lock(&state->lock);
+
+	if (filePath == NULL || *filePath == '\0') {
+		if (state->status == SUCCESS && ctx->method != VCL_MET_INIT) {
+			// The data set already loaded stays in use.
+			fprintf(stderr, VMODFOD_MSG_FORMAT,
+				"start needs the path of a data file.");
+		}
+		else {
+			VRT_fail(ctx,
+				"vmod_fiftyonedegrees: start needs the path of a data file.");
+		}
+		pthread_mutex_unlock(&state->lock);
+		return;
+	}
 
 	if (state->status == SUCCESS && ctx->method != VCL_MET_INIT) {
 		status = HashReloadManagerFromFile(
@@ -927,12 +953,11 @@ void vmod_start(
 		&properties,
 		filePath,
 		exception);
-	EXCEPTION_THROW;
-
 	if (status != SUCCESS) {
-		// The initialisation was unsuccessful,
-		// throw the correct error message and abort
-		loadFileErrorAbort(status, filePath);
+		// The library gives a failure in the exception as the status too.
+		startFailed(ctx, status, filePath);
+		pthread_mutex_unlock(&state->lock);
+		return;
 	}
 	__atomic_store_n(&state->status, SUCCESS, __ATOMIC_RELEASE);
 
@@ -949,7 +974,7 @@ void vmod_start(
 /**
  * VMOD Function
  * Reload resource manager using the input file path. If no file path is given,
- * the original data file will be used.
+ * or it is empty, the original data file will be used.
  * @param ctx the context
  * @param a the vmod argument which contains the private memory pointer for
  * the VCL and the file path.
@@ -965,8 +990,9 @@ void vmod_reload(const struct vrt_ctx *ctx, struct VARGS(reload) *a) {
 
 	EXCEPTION_CREATE
 	pthread_mutex_lock(&state->lock);
-	// Check if a file path is given
-	if (a->valid_filePath) {
+	// A path that is not given, or is empty, reloads the original file, as
+	// in the IP Intelligence module.
+	if (a->valid_filePath && a->filePath != NULL && *a->filePath != '\0') {
 		// Reload the manager from the given file
 		status = HashReloadManagerFromFile(
 			&state->manager,
