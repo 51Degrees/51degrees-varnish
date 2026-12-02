@@ -33,8 +33,14 @@ else
 	@false
 endif
 
-datafile = $(or $(_51DEGREES_DD_PATH),@FIFTYONEDEGREES_DATAFILE_ABSOLUTE@)
-datafile_ipi = $(or $(_51DEGREES_IPI_PATH),@FIFTYONEDEGREES_DATAFILE_IPI_ABSOLUTE@)
+# 51DEGREES_DD_PATH and 51DEGREES_IPI_PATH are the names earlier releases
+# read. They still work, and data-files warns with the name to use instead.
+# Where both are set, the _51DEGREES_ name is used.
+datafile = $(or $(_51DEGREES_DD_PATH),$(51DEGREES_DD_PATH),@FIFTYONEDEGREES_DATAFILE_ABSOLUTE@)
+datafile_ipi = $(or $(_51DEGREES_IPI_PATH),$(51DEGREES_IPI_PATH),@FIFTYONEDEGREES_DATAFILE_IPI_ABSOLUTE@)
+old_name_used = $(1) is deprecated and will be removed in a future release. Use $(2) instead.
+old_name_ignored = $(1) is ignored, because $(2) is also set. Use $(2) only.
+old_name_message = $(if $($(1)),$(if $($(2)),$(call old_name_ignored,$(1),$(2)),$(call old_name_used,$(1),$(2))))
 
 # A fresh clone has no data files. When a file in use is the free one that
 # configure names by default and it is missing, the data repository's script
@@ -52,6 +58,9 @@ example_datafile_ipi = $(if $(filter $(default_datafile_ipi),$(datafile_ipi)),$(
 
 .PHONY: data-files
 data-files:
+	@for message in "$(call old_name_message,51DEGREES_DD_PATH,_51DEGREES_DD_PATH)" \
+		"$(call old_name_message,51DEGREES_IPI_PATH,_51DEGREES_IPI_PATH)"; do \
+		if [ -n "$$message" ]; then echo "warning: $$message" >&2; fi; done
 	@if [ "$(datafile)" = "$(default_datafile)" ] && [ ! -f "$(datafile)" ]; then \
 		$(get_data_files) 51Degrees-LiteV4.1.hash; fi
 	@if [ "$(datafile_ipi)" = "$(default_datafile_ipi)" ] && [ ! -f "$(datafile_ipi)" ]; then \
@@ -69,10 +78,13 @@ $(top_srcdir)/tests/examples/*.vtc: data-files
 # Runs each example, so what the examples show stays true.
 check-local: $(EXAMPLE_TESTS)
 
-# Builds both modules with the address sanitizer and runs the tests. varnishd
-# is not built with it, so its library has to be loaded first. Leaks are not
-# checked, as varnishd does not free what it holds when it exits, and the two
-# modules define the same names on purpose.
+# Builds both modules with the address and undefined behaviour sanitizers and
+# runs the tests. A test fails at the first undefined behaviour. varnishd is
+# not built with the sanitizers, so their library has to be loaded first. With
+# clang the undefined behaviour checks are in the address sanitizer's library,
+# and with gcc the modules load their own. Leaks are not checked, as varnishd
+# does not free what it holds when it exits, and the two modules define the
+# same names on purpose.
 #
 # clang names its sanitizer library differently from gcc, and answers
 # -print-file-name=libasan.so with gcc's library, so the compiler is told
@@ -87,5 +99,5 @@ asan_symbolizer = $(if $(asan_clang),ASAN_SYMBOLIZER_PATH=`$(CC) -print-prog-nam
 
 mem-check:
 	$(MAKE) clean
-	$(MAKE) CFLAGS="$(CFLAGS) -fsanitize=address -fno-omit-frame-pointer -O1" LDFLAGS="$(LDFLAGS) -fsanitize=address $(asan_ldflags)"
-	LD_PRELOAD=`$(CC) -print-file-name=$(asan_library)` $(asan_symbolizer) ASAN_OPTIONS=detect_leaks=0:detect_odr_violation=0 $(MAKE) -k check
+	$(MAKE) CFLAGS="$(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -O1" LDFLAGS="$(LDFLAGS) -fsanitize=address,undefined $(asan_ldflags)"
+	LD_PRELOAD=`$(CC) -print-file-name=$(asan_library)` $(asan_symbolizer) ASAN_OPTIONS=detect_leaks=0:detect_odr_violation=0 UBSAN_OPTIONS=print_stacktrace=1 $(MAKE) -k check

@@ -45,14 +45,10 @@ typedef struct vmodfod_global_test_t {
  */
 vmodfod_global_test globalTest = {{false, 0}, {false, 0}, {false, false}};
 
-/**
- * Global structure available to the module.
- */
-extern vmodfod_global global;
-
 /* Forward declaration of the main function*/
 ResultsHash *obtainResultsFromAvailableHeaders(
 	const struct vrt_ctx *ctx,
+	ResourceManager *manager,
 	Exception *exception);
 
 /**
@@ -78,15 +74,20 @@ bool ResultsHashGetHasValuesDecor(
  * Wrapper method for obtainResultsFromAvailableHeaders
  * to enable setting of the expected values in testing configuration.
  * @param ctx the context
+ * @param manager the manager holding the data set of the VCL
  * @param exception the exception object
  * @return results with expected properties if they are set explicitly.
  */
 ResultsHash *obtainResultsFromAvailableHeadersDecor(
 	const struct vrt_ctx *ctx,
+	ResourceManager *manager,
 	Exception *exception)
 {
 	// Obtain results as does in release version
-	ResultsHash *results = obtainResultsFromAvailableHeaders(ctx, exception);
+	ResultsHash *results = obtainResultsFromAvailableHeaders(
+		ctx,
+		manager,
+		exception);
 	if (results == NULL)
 		return results;
 	// Walk every graph first, as the walk of a graph sets the drift and
@@ -148,15 +149,28 @@ void vmod_set_expected_has_values(const struct vrt_ctx *ctx, VCL_STRING hasValue
  * Returns true if the config holds the data as the profile does. In memory
  * and low memory hold the strings in the same way, so whether all of the data
  * is in memory tells them apart.
+ * @param config the config the data set was loaded with
  * @param profile the preset configuration to compare with
  * @return true if the config matches the profile
  */
-static bool isPerformanceProfile(const ConfigHash *profile)
+static bool isPerformanceProfile(
+	const ConfigHash *config,
+	const ConfigHash *profile)
 {
-	return global.config->b.b.allInMemory == profile->b.b.allInMemory
-		&& global.config->strings.loaded == profile->strings.loaded
-		&& global.config->strings.capacity == profile->strings.capacity
-		&& global.config->strings.concurrency == profile->strings.concurrency;
+	return config->b.b.allInMemory == profile->b.b.allInMemory
+		&& config->strings.loaded == profile->strings.loaded
+		&& config->strings.capacity == profile->strings.capacity
+		&& config->strings.concurrency == profile->strings.concurrency;
+}
+
+/**
+ * Gets the config the data set of the VCL was loaded with.
+ * @param priv the private memory pointer for the VCL
+ * @return the config
+ */
+static const ConfigHash *getConfig(struct vmod_priv *priv)
+{
+	return &((vmodfod_state *)priv->priv)->config;
 }
 
 /**
@@ -164,28 +178,32 @@ static bool isPerformanceProfile(const ConfigHash *profile)
  * Get the performance profile set in the config instance
  * This should be used in vcl_recv and vcl_deliver only
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @return the performance profile
  */
-VCL_STRING vmod_get_performance_profile(const struct vrt_ctx *ctx)
+VCL_STRING vmod_get_performance_profile(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv)
 {
 	// The pointer in workspace memory to print to
 	char *p;
 	// The length of memory reserved, and the length that has been
 	// printed respectively
 	unsigned u, v;
+	const ConfigHash *config = getConfig(priv);
 
 	// Reserved some workspace
 	u = vmodfodReserve(ctx->ws, &p);
 
-	if (isPerformanceProfile(&HashInMemoryConfig))
+	if (isPerformanceProfile(config, &HashInMemoryConfig))
 	{
 		v = snprintf(p, u, "IN_MEMORY");
 	}
-	else if (isPerformanceProfile(&HashHighPerformanceConfig))
+	else if (isPerformanceProfile(config, &HashHighPerformanceConfig))
 	{
 		v = snprintf(p, u, "HIGH_PERFORMANCE");
 	}
-	else if (isPerformanceProfile(&HashLowMemoryConfig))
+	else if (isPerformanceProfile(config, &HashLowMemoryConfig))
 	{
 		v = snprintf(p, u, "LOW_MEMORY");
 	}
@@ -210,12 +228,13 @@ VCL_STRING vmod_get_performance_profile(const struct vrt_ctx *ctx)
  * Get the drift value set in the config instance
  * This should be used in vcl_recv and vcl_deliver only
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @return the drift value
  */
-VCL_INT vmod_get_drift(const struct vrt_ctx *ctx)
+VCL_INT vmod_get_drift(const struct vrt_ctx *ctx, struct vmod_priv *priv)
 {
 	(void)ctx;
-	return global.config->drift;
+	return getConfig(priv)->drift;
 }
 
 /**
@@ -223,12 +242,13 @@ VCL_INT vmod_get_drift(const struct vrt_ctx *ctx)
  * Get the difference value set in the config instance
  * This should be used in vcl_recv and vcl_deliver only
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @return the difference value
  */
-VCL_INT vmod_get_difference(const struct vrt_ctx *ctx)
+VCL_INT vmod_get_difference(const struct vrt_ctx *ctx, struct vmod_priv *priv)
 {
 	(void)ctx;
-	return global.config->difference;
+	return getConfig(priv)->difference;
 }
 
 /**
@@ -236,12 +256,15 @@ VCL_INT vmod_get_difference(const struct vrt_ctx *ctx)
  * Get the max concurrency set in the config instance
  * This should be used in vcl_recv and vcl_deliver only
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @return the max concurrency
  */
-VCL_INT vmod_get_max_concurrency(const struct vrt_ctx *ctx)
+VCL_INT vmod_get_max_concurrency(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv)
 {
 	(void)ctx;
-	return global.config->strings.concurrency;
+	return getConfig(priv)->strings.concurrency;
 }
 
 /**
@@ -249,12 +272,15 @@ VCL_INT vmod_get_max_concurrency(const struct vrt_ctx *ctx)
  * Get the allowUnmatched option set in the config instance
  * This should be used in vcl_recv and vcl_deliver only
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @return the allowUnmatched option
  */
-VCL_BOOL vmod_get_allow_unmatched(const struct vrt_ctx *ctx)
+VCL_BOOL vmod_get_allow_unmatched(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv)
 {
 	(void)ctx;
-	return global.config->b.allowUnmatched;
+	return getConfig(priv)->b.allowUnmatched;
 }
 
 /**
@@ -262,12 +288,15 @@ VCL_BOOL vmod_get_allow_unmatched(const struct vrt_ctx *ctx)
  * Get whether performance optimized graph is enabled in the config instance
  * This should be used in vcl_recv and vcl_deliver only
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @return the whether performance optimized graph is enabled
  */
-VCL_BOOL vmod_get_use_performance_graph(const struct vrt_ctx *ctx)
+VCL_BOOL vmod_get_use_performance_graph(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv)
 {
 	(void)ctx;
-	return global.config->usePerformanceGraph;
+	return getConfig(priv)->usePerformanceGraph;
 }
 
 /**
@@ -275,12 +304,15 @@ VCL_BOOL vmod_get_use_performance_graph(const struct vrt_ctx *ctx)
  * Get whether predictive optimized graph is enabled in the config instance
  * This should be used in vcl_recv and vcl_deliver only
  * @param ctx the context
+ * @param priv the private memory pointer for the VCL
  * @return the whether predictive optimized graph is enabled
  */
-VCL_BOOL vmod_get_use_predictive_graph(const struct vrt_ctx *ctx)
+VCL_BOOL vmod_get_use_predictive_graph(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv)
 {
 	(void)ctx;
-	return global.config->usePredictiveGraph;
+	return getConfig(priv)->usePredictiveGraph;
 }
 
 /**
@@ -318,11 +350,19 @@ VCL_INT vmod_get_allocated(const struct vrt_ctx *ctx)
  * reference is a count rather than an allocation, so this lets a test check
  * that a function releases the data set it takes.
  * @param ctx the context
- * @return the references to the active data set held
+ * @param priv the private memory pointer for the VCL
+ * @return the references to the active data set held, or 0 if the VCL has
+ * no data set
  */
-VCL_INT vmod_get_dataset_in_use(const struct vrt_ctx *ctx)
+VCL_INT vmod_get_dataset_in_use(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv)
 {
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
 	(void)ctx;
+	if (state->status != SUCCESS) {
+		return 0;
+	}
 	return (VCL_INT)fiftyoneDegreesResourceHandleGetUse(
-		(fiftyoneDegreesResourceHandle *)global.manager->active);
+		(fiftyoneDegreesResourceHandle *)state->manager.active);
 }

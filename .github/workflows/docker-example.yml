@@ -27,16 +27,15 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # The two free data files the image loads, restored from the asset cache
-      # or, when this run can read no entry for them, fetched and saved to it.
-      # The step fails naming any file it cannot fetch.
-      - name: Fetch the data files
+      # The two free data files the image loads, restored from the one shared
+      # copy that common-ci's Nightly Shared Assets workflow downloads each
+      # day. The step fails naming any file it cannot restore.
+      - name: Restore the data files
         uses: 51Degrees/common-ci/actions/fetch-assets@main
         with:
           assets: |
             51Degrees-LiteV4.1.hash
             51Degrees-IPIV4AsnIpiV41.ipi
-          cache: true
 
       - name: Put the data files in the build context
         run: cp assets/51Degrees-LiteV4.1.hash assets/51Degrees-IPIV4AsnIpiV41.ipi examples/curl/

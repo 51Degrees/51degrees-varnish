@@ -35,7 +35,7 @@ fiftyonedegrees.match_*(propertyname).
 
 $Event init_function
 
-$Function VOID start(STRING filePath)
+$Function VOID start(PRIV_VCL, STRING filePath)
 
 Return value
 	VOID
@@ -47,7 +47,7 @@ Example
 
                 fiftyonedegrees.start("/path/to/51Degrees.dat");
 
-$Function VOID reload([STRING filePath])
+$Function VOID reload(PRIV_VCL, [STRING filePath])
 
 Return value
 	VOID
@@ -57,7 +57,7 @@ Description
 	file path will be used. The data set is reloaded with the configuration
 	when the resource manager was first initialised.
 
-$Function STRING match_all(STRING properties)
+$Function STRING match_all(PRIV_VCL, STRING properties)
 
 Return value
 	STRING The value of the requested property or properties for the
@@ -73,7 +73,7 @@ Example
 
 		set req.http.X-IsMobile = fiftyonedegrees.match_all("IsMobile");
 
-$Function STRING match_single(STRING userAgent, STRING properties)
+$Function STRING match_single(PRIV_VCL, STRING userAgent, STRING properties)
 
 Return value
 	STRING The value of the requested property or properties for the
@@ -89,7 +89,7 @@ Example
 
 		set req.http.X-IsMobile = fiftyonedegrees.match_single(req.http.user-agent, "IsMobile");
 
-$Function STRING match_ua_client_hints(STRING properties, [STRING userAgent])
+$Function STRING match_ua_client_hints(PRIV_VCL, STRING properties, [STRING userAgent])
 
 Return value
 	STRING
@@ -103,7 +103,7 @@ Example
 
 		set req.http.X-Model = fiftyonedegrees.match_ua_client_hints("HardwareModel");
 
-$Function STRING get_javascript_all(STRING property)
+$Function STRING get_javascript_all(PRIV_VCL, STRING property)
 
 Return value
 	STRING
@@ -131,7 +131,7 @@ Example
 			}
 		}
 
-$Function STRING get_javascript_single(STRING userAgent, STRING property)
+$Function STRING get_javascript_single(PRIV_VCL, STRING userAgent, STRING property)
 
 Return value
 	STRING
@@ -143,7 +143,7 @@ Example
 
 		set resp.body = fiftyonedegrees.get_javascript_single(req.http.user-agent, "ScreenPixelsWidthJavascript");
 
-$Function STRING evidence_used()
+$Function STRING evidence_used(PRIV_VCL)
 
 Return value
 	STRING List of evidence from the request which will be used by the
@@ -155,7 +155,7 @@ Example
 
 		set evidence = fiftyonedegrees.evidence_used();
 
-$Function VOID set_resp_headers()
+$Function VOID set_resp_headers(PRIV_VCL)
 
 Description
 	Set the response headers which are supported by the requesting browser. For example,
@@ -165,7 +165,7 @@ Example
 
 		fiftyonedegrees.set_resp_headers();
 
-$Function VOID set_properties(STRING properties)
+$Function VOID set_properties(PRIV_VCL, STRING properties)
 
 Description
 	Limits the properties which are initialised to the ones set
@@ -176,7 +176,7 @@ Example
 
 		fiftyonedegrees.set_properties("IsMobile,BrowserName");
 
-$Function VOID set_delimiter(STRING delimiter)
+$Function VOID set_delimiter(PRIV_VCL, STRING delimiter)
 
 Description
 	Sets the delimiter to use when returning values for multiple properties.
@@ -186,7 +186,7 @@ Example
 
 		fiftyonedegrees.set_delimiter("/");
 
-$Function VOID set_performance_profile(STRING performanceProfile)
+$Function VOID set_performance_profile(PRIV_VCL, STRING performanceProfile)
 
 Descripton
 	Dictates how device detection allocates memory and manage data.
@@ -197,7 +197,7 @@ Example
 
 		fiftyonedegrees.set_performance_profile("IN_MEMORY")
 
-$Function VOID set_drift(INT drift)
+$Function VOID set_drift(PRIV_VCL, INT drift)
 
 Description
 	Set the drift value to allow the sub-strings to be matched in
@@ -207,7 +207,7 @@ Example
 
 		fiftyonedegrees.set_drift(10)
 
-$Function VOID set_difference(INT difference)
+$Function VOID set_difference(PRIV_VCL, INT difference)
 
 Description
 	Set the difference value to allow User-Agents where characters are
@@ -217,7 +217,7 @@ Example
 
 		fiftyonedegrees.set_difference(10)
 
-$Function VOID set_max_concurrency(INT concurrency)
+$Function VOID set_max_concurrency(PRIV_VCL, INT concurrency)
 
 Description
 	Set the expected concurrent detection requests. This will allow
@@ -230,7 +230,7 @@ Example
 
 		fiftyeonedegrees.set_max_concurrency(10)
 
-$Function VOID set_allow_unmatched(STRING allowUnmatched)
+$Function VOID set_allow_unmatched(PRIV_VCL, STRING allowUnmatched)
 
 Description
 	Set whether unmatched node should be allowed. Potential values are
@@ -243,7 +243,7 @@ Example
 
 		fiftyonedegrees.set_allow_unmatched("NO")
 
-$Function VOID set_use_performance_graph(STRING usePerformanceGraph)
+$Function VOID set_use_performance_graph(PRIV_VCL, STRING usePerformanceGraph)
 
 Description
 	Set whether performance optimized graph should be used. The
@@ -254,7 +254,7 @@ Example
 
 		fiftyonedegrees.set_use_performance_graph("NO")
 
-$Function VOID set_use_predictive_graph(STRING usePredictiveGraph)
+$Function VOID set_use_predictive_graph(PRIV_VCL, STRING usePredictiveGraph)
 
 Description
 	Set whether predictive optimized graph should be used. The potentinal
@@ -265,17 +265,17 @@ Example
 
 		fiftyonedegrees.set_use_predictive_graph("NO")
 	
-$Function STRING get_dataset_name()
+$Function STRING get_dataset_name(PRIV_VCL)
 
 Description
 	Returns the name of the dataset being used e.g. Premium.
 
-$Function STRING get_dataset_format()
+$Function STRING get_dataset_format(PRIV_VCL)
 
 Description
 	Returns the format of the dataset being used e.g. HashV41.
 
-$Function STRING get_dataset_published_date()
+$Function STRING get_dataset_published_date(PRIV_VCL)
 
 Description
 	Returns the date the dataset was published in the format YYYY-MM-DD.

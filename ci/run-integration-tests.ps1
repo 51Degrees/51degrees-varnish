@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 # Vinyl Cache's program has its own name.
 $Daemon = $VinylVersion ? "vinyld" : "varnishd"
 
-# A library built with the address sanitizer only loads through make mem-check,
+# A library built with the sanitizers only loads through make mem-check,
 # which the unit tests have already run.
 if ($MemCheck) {
     Write-Output "Not repeating the tests with the larger data file"

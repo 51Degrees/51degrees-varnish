@@ -10,6 +10,14 @@ BeforeAll {
     # requires.
     $script:ToolNames = @('PATH')
 
+    # The names earlier releases read for make check's data files, each with
+    # the name that replaced it. make check still reads them, after the new
+    # name, and warns with the new name.
+    $script:OldNames = [ordered]@{
+        '51DEGREES_DD_PATH'  = '_51DEGREES_DD_PATH'
+        '51DEGREES_IPI_PATH' = '_51DEGREES_IPI_PATH'
+    }
+
     function Get-Text ([string]$Path) {
         Get-Content -Raw (Join-Path $script:Repo $Path)
     }
@@ -33,9 +41,38 @@ BeforeAll {
 }
 
 Describe 'Names read and set' {
-    It 'gives each tracked file only names that start with the underscore' {
+    It 'gives each tracked file only names that start with the underscore, and the earlier names' {
         $found = git -C $script:Repo grep -I -n -E '(^|[^A-Za-z0-9_])[5]1DEGREES_' -- . ':!cxx'
-        $found | Should -BeNullOrEmpty
+        $other = foreach ($line in $found) {
+            $names = [regex]::Matches($line, '(?<![A-Za-z0-9_])[5]1DEGREES_[A-Z0-9_]*') |
+                ForEach-Object Value
+            if (@($names | Where-Object { -not $script:OldNames.Contains($_) }).Count -gt 0) {
+                $line
+            }
+        }
+        $other | Should -BeNullOrEmpty
+    }
+
+    It 'reads each earlier name after its new name in <_>' -ForEach @(
+        'Makefile.am', 'src/dd/Makefile.am', 'src/ipi/Makefile.am'
+    ) {
+        $text = Get-Text $_
+        foreach ($old in $script:OldNames.Keys) {
+            $new = $script:OldNames[$old]
+            if ($text -cmatch ('\$\(' + [regex]::Escape($new) + '\)')) {
+                $text | Should -Match ('\$\(or \$\(' + [regex]::Escape($new) +
+                    '\),\$\(' + [regex]::Escape($old) + '\),')
+            }
+        }
+    }
+
+    It 'warns with the new name for each earlier name in data-files' {
+        $text = Get-Text 'Makefile.am'
+        foreach ($old in $script:OldNames.Keys) {
+            $new = $script:OldNames[$old]
+            $text | Should -Match ('\$\(call old_name_message,' + [regex]::Escape($old) +
+                ',' + [regex]::Escape($new) + '\)')
+        }
     }
 
     It 'reads the data files for make check from _51DEGREES_ names in <_>' -ForEach @(

@@ -175,6 +175,8 @@ sub vcl_init {
 }
 ```
 
+Each VCL that calls `start` has its own data set, so reloading the VCL (for example with `varnishreload`) loads the new data set before the old one is released. A later `start` outside `vcl_init` replaces the data set as `reload` does, and requests already running keep the data set they started with. A VCL that uses the module without calling `start`, such as a labelled VCL whose top VCL calls it, uses the data set of the VCL that called `start` most recently, and keeps it until it is discarded or calls `start` itself. The settings are copied when they are made, so a value built from an expression keeps its value.
+
 #### Matching
 
 Matching can be done is two ways.
@@ -349,7 +351,7 @@ All the examples are in the `examples` folder. Device detection examples are in 
 | Command | What it does |
 | --- | --- |
 | `make check` | Runs the tests of both modules and each example. The `test` version is needed. |
-| `make mem-check` | Builds both modules with the address sanitizer, then runs the same tests. |
+| `make mem-check` | Builds both modules with the address and undefined behaviour sanitizers, then runs the same tests. A test fails at the first undefined behaviour. |
 | `tests/performance` | Measures the clock time of each request through Varnish, with each request making one detection. Run `cmake ..` and `cmake --build .` in a `build` folder there, then `./runPerf.sh ipi /path/to/repository` for IP Intelligence, or `./runPerf.sh hash /path/to/repository` for Device Detection, where the folder is the one the modules were built in. The names below choose its files. It needs `cmake`, `libapr1-dev` and `libaprutil1-dev`, and writes `results.json`. |
 
 ### Names the tests read
@@ -363,6 +365,8 @@ The tests read these names from the environment, and `make check` also takes the
 | `_51DEGREES_EVIDENCE_YAML` | The path of the YAML evidence file whose records the Device Detection performance test sends. |
 
 With a name not set, `make check` uses the file `configure` was given, and the performance test the free file in `cxx/data`. CI needs the secrets that [ci/README.md](ci/README.md) lists.
+
+`make check` still reads `51DEGREES_DD_PATH` and `51DEGREES_IPI_PATH`, the names earlier releases used, and warns with the name to use instead. Where both are set, the `_51DEGREES_` name is used. The earlier names will be removed in a future release.
 
 ## IP Intelligence
 
