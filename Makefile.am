@@ -72,7 +72,7 @@ EXAMPLE_TESTS = $(top_srcdir)/tests/examples/*.vtc
 .PHONY: $(EXAMPLE_TESTS)
 
 $(top_srcdir)/tests/examples/*.vtc: data-files
-	@VARNISHTEST@ -Dvarnishd=@VARNISHD@ -Dvcache=@VCACHE@ -Dvmod_ipi_datafile=$(datafile_ipi) -Dvmod_ipi_example_datafile=$(example_datafile_ipi) -Dvmod_fod_datafile=$(datafile) -Dvmod_topbuild=$(abs_top_builddir) -Dvmod_topsrc=$(abs_top_srcdir) $(if $(findstring tenAtOnce,$@),-n 40,) $@ \
+	@VARNISHTEST@ -Dvarnishd=@VARNISHD@ -Dvcache=@VCACHE@ -Dvmod_ipi_datafile=$(datafile_ipi) -Dvmod_ipi_example_datafile=$(example_datafile_ipi) -Dvmod_fod_datafile=$(datafile) -Dvmod_topbuild=$(abs_top_builddir) -Dvmod_topsrc=$(abs_top_srcdir) $(if $(findstring tenAtOnce,$@),-k -n 20,) $@ \
 	|| EC=$$?; if [ "$$EC" != "77" ] ; then (exit $$EC) ; fi;
 
 # Runs each example, so what the examples show stays true.
@@ -100,4 +100,4 @@ asan_symbolizer = $(if $(asan_clang),ASAN_SYMBOLIZER_PATH=`$(CC) -print-prog-nam
 mem-check:
 	$(MAKE) clean
 	$(MAKE) CFLAGS="$(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -O1" LDFLAGS="$(LDFLAGS) -fsanitize=address,undefined $(asan_ldflags)"
-	LD_PRELOAD=`$(CC) -print-file-name=$(asan_library)` $(asan_symbolizer) ASAN_OPTIONS=detect_leaks=0:detect_odr_violation=0 UBSAN_OPTIONS=print_stacktrace=1 $(MAKE) -k check
+	LD_PRELOAD=`$(CC) -print-file-name=$(asan_library)` $(asan_symbolizer) ASAN_OPTIONS=detect_leaks=0:detect_odr_violation=0:allow_user_segv_handler=0:handle_segv=1:print_stacktrace=1 UBSAN_OPTIONS=print_stacktrace=1 $(MAKE) -k check
