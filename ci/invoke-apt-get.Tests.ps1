@@ -56,6 +56,20 @@ Describe 'invoke-apt-get.ps1' {
         $script:Calls.Count | Should -Be 3
     }
 
+    It 'gives each attempt 90 seconds and makes 10 attempts, by default' {
+        1..10 | ForEach-Object { $script:ExitCodes.Enqueue(124) }
+
+        { & $script:Script -Arguments 'update' | Out-Null } |
+            Should -Throw '*update*10 times*124*'
+        $script:Calls.Count | Should -Be 10
+        $script:Calls | ForEach-Object { $_ | Should -Contain '90' }
+    }
+
+    It 'installs clang without the packages it only recommends' {
+        $text = Get-Content -Raw (Join-Path $script:Repo 'ci/setup-environment.ps1')
+        $text | Should -Match "'install', '--no-install-recommends',\s*`"clang-"
+    }
+
     It 'is the only way <_> runs apt-get' -ForEach @(
         'ci/setup-environment.ps1', 'ci/run-performance-tests.ps1'
     ) {

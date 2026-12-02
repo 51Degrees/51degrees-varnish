@@ -8,7 +8,17 @@
     so each attempt runs under timeout, which ends it after Seconds. apt's own
     retry and connection time limits are set as well. When an attempt fails,
     for any reason, it runs again, up to Attempts in all, and then the script
-    fails with apt-get's last exit code.
+    fails with apt-get's last exit code. apt keeps the packages an attempt has
+    fetched, so the next attempt fetches only the rest.
+
+    The limits come from the runners. The largest install, clang with llvm
+    and its runtime for the sanitizer build, fetched 63.9 MB in 12 seconds and
+    77.1 MB in 23 seconds when the mirror was sending, so a healthy attempt
+    takes under 30 seconds. An attempt that stalled never recovered: each ran
+    the full 300 seconds of the earlier limit, and a later attempt fetched
+    the rest in seconds. So each attempt may take three times the healthy 30
+    seconds, and there are ten of them, which keeps the earlier total of 900
+    seconds while giving a stalled mirror more chances to answer.
 
 .PARAMETER Arguments
     What apt-get is to do, such as update, or install and the package names.
@@ -22,8 +32,8 @@
 #>
 param(
     [Parameter(Mandatory)][string[]]$Arguments,
-    [int]$Attempts = 3,
-    [int]$Seconds = 300
+    [int]$Attempts = 10,
+    [int]$Seconds = 90
 )
 $ErrorActionPreference = "Stop"
 # The exit code decides whether apt-get runs again.
