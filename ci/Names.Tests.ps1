@@ -18,6 +18,13 @@ BeforeAll {
         '51DEGREES_IPI_PATH' = '_51DEGREES_IPI_PATH'
     }
 
+    # The names earlier releases' performance test read. It still reads
+    # them, after what replaced each, and warns when one is set.
+    $script:OldPerformanceNames = @(
+        'ENGINE', 'BUILD_PATH', 'DATA_FILE', 'EVIDENCE', 'AB', 'CONCURRENCY',
+        'PASSES_PER_WORKER'
+    )
+
     function Get-Text ([string]$Path) {
         Get-Content -Raw (Join-Path $script:Repo $Path)
     }
@@ -143,9 +150,23 @@ Describe 'Names read and set' {
         $script = 'tests/performance/runPerf.sh'
         $own = @(Get-Names $script '^\s*([A-Za-z_][A-Za-z0-9_]*)=(?!"?\$\{\1:)')
         $names = @(Get-Names $script '\$\{([A-Za-z_][A-Za-z0-9_]*):[-?=+]' |
-            Where-Object { $_ -cnotin $own })
+            Where-Object { $_ -cnotin $own -and $_ -cnotin $script:OldPerformanceNames })
         $names | Should -Not -BeNullOrEmpty
         $names | ForEach-Object { $_ | Should -Match $script:Ours }
+    }
+
+    It 'still reads the earlier names in the performance test, and warns of them' -Skip:(!$IsLinux) {
+        $script = "$script:Repo/tests/performance/runPerf.sh"
+        $text = Get-Text 'tests/performance/runPerf.sh'
+        foreach ($name in $script:OldPerformanceNames) {
+            $text | Should -Match ('\$\{' + $name + ':-')
+        }
+        # ENGINE with no arguments passes the argument check and warns. The
+        # run then stops at the missing evidence file, before starting Varnish.
+        $output = bash -c "cd '$TestDrive' && ENGINE=ipi BUILD_PATH='$TestDrive' '$script'" 2>&1 |
+            Out-String
+        $output | Should -Match 'Warning: ENGINE BUILD_PATH from an earlier release'
+        $output | Should -Not -Match 'Usage:'
     }
 
     It 'sends YAML evidence records for each engine in the performance test' {

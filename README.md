@@ -352,7 +352,7 @@ All the examples are in the `examples` folder. Device detection examples are in 
 | --- | --- |
 | `make check` | Runs the tests of both modules and each example. The `test` version is needed. |
 | `make mem-check` | Builds both modules with the address and undefined behaviour sanitizers, then runs the same tests. A test fails at the first undefined behaviour. |
-| `tests/performance` | Measures the clock time of each request through Varnish, with each request making one detection. Run `cmake ..` and `cmake --build .` in a `build` folder there, then `./runPerf.sh ipi /path/to/repository` for IP Intelligence, or `./runPerf.sh hash /path/to/repository` for Device Detection, where the folder is the one the modules were built in. The names below choose its files. It needs `cmake`, `libapr1-dev` and `libaprutil1-dev`, and writes `results.json`. |
+| `tests/performance` | Measures the clock time of each request through Varnish, with each request making one detection. Run `cmake ..` and `cmake --build .` in a `build` folder there, then `./runPerf.sh ipi /path/to/repository` for IP Intelligence, or `./runPerf.sh hash /path/to/repository` for Device Detection, where the folder is the one the modules were built in. The names below choose its files. It needs `cmake`, `libapr1-dev` and `libaprutil1-dev`, and writes `results.json`. The names the last release's script read, `ENGINE`, `BUILD_PATH`, `DATA_FILE`, `EVIDENCE`, `AB`, `CONCURRENCY` and `PASSES_PER_WORKER`, still work, with a warning, apart from `EVIDENCE` for IP Intelligence, as the test sends the addresses of `cxx/data/ip-intelligence/evidence.yml`. |
 
 ### Names the tests read
 
