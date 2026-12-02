@@ -175,6 +175,8 @@ sub vcl_init {
 }
 ```
 
+Each VCL that calls `start` has its own data set, so reloading the VCL (for example with `varnishreload`) loads the new data set before the old one is released. A later `start` outside `vcl_init` replaces the data set as `reload` does, and requests already running keep the data set they started with. A VCL that uses the module without calling `start`, such as a labelled VCL whose top VCL calls it, uses the data set of the VCL that called `start` most recently, and keeps it until it is discarded or calls `start` itself. The settings are copied when they are made, so a value built from an expression keeps its value.
+
 #### Matching
 
 Matching can be done is two ways.

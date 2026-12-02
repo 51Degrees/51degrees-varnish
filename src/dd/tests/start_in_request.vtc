@@ -1,0 +1,73 @@
+#
+# This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+# Copyright 2020 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
+# Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+#
+# This Original Work is licensed under the European Union Public Licence (EUPL)
+# v.1.2 and is subject to its terms as set out below.
+#
+# If a copy of the EUPL was not distributed with this file, You can obtain
+# one at https://opensource.org/licenses/EUPL-1.2.
+#
+# The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+# amended by the European Commission) shall be deemed incompatible for
+# the purposes of the Work and the provisions of the compatibility
+# clause in Article 5 of the EUPL shall not apply.
+#
+# If using the Work as, or as part of, a network application, by
+# including the attribution notice(s) required under Article 5 of the EUPL
+# in the end user terms of the application under an appropriate heading,
+# such notice(s) shall fulfill the requirements of that article.
+#
+
+varnishtest "A start outside vcl_init replaces the data set while other requests use it"
+
+# Outside vcl_init a later start replaces the data set as reload does, so
+# requests using the data set at the same time keep their answers.
+
+${vcache} v1 -arg "-p thread_pool_min=20" -vcl {
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	backend b none;
+	sub vcl_init {
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_recv {
+		return (synth(200));
+	}
+	sub vcl_synth {
+		if (req.url == "/start") {
+			fiftyonedegrees.start("${vmod_fod_datafile}");
+		}
+		set resp.http.values = fiftyonedegrees.match_all("IsMobile,PlatformName");
+		fiftyonedegrees.set_resp_headers();
+		return (deliver);
+	}
+} -start
+
+client c1 -repeat 10 -keepalive {
+	txreq -url "/start" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.values == "False,Windows"
+} -start
+
+client c2 -repeat 60 -keepalive {
+	txreq -url "/use" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.values == "False,Windows"
+	expect resp.http.accept-ch ~ "Sec-CH-UA"
+} -start
+
+client c3 -repeat 60 -keepalive {
+	txreq -url "/use" -hdr "User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 7_1 like Mac OS X) AppleWebKit/537.51.2 (KHTML, like Gecko) Version/7.0 Mobile/11D167 Safari/9537.53"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.values == "True,iOS"
+} -start
+
+client c1 -wait
+client c2 -wait
+client c3 -wait
+
+${vcache} v1 -cliexpect "Child has not panicked" "panic.show"

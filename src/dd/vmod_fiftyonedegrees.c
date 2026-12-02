@@ -31,6 +31,7 @@
 #include <stdbool.h>
 
 #include "cache/cache.h"
+#include "vcl.h"
 #include "string.h"
 #include "vcc_if.h"
 #include "../vmod_fiftyonedegrees_varnish.h"
@@ -44,38 +45,115 @@
  */
 
 /**
- * Frees the data set and the set headers, if start loaded them.
+ * Guards the list of started states, and every state's refs and borrowed.
+ */
+static pthread_mutex_t startedLock = PTHREAD_MUTEX_INITIALIZER;
+
+/**
+ * The states of the warm VCLs whose start has loaded a data set.
+ */
+static vmodfod_state *started = NULL;
+
+/**
+ * Counts the starts, so the state started most recently can be found.
+ */
+static unsigned long startCount = 0;
+
+/**
+ * Adds the state to the list of started states. Call with startedLock held.
  * @param state the state of the module for the VCL
  */
-static void freeDataSet(vmodfod_state *state)
+static void listState(vmodfod_state *state)
 {
-	size_t i;
-	if (state->status == SUCCESS) {
-		ResourceManagerFree(&state->manager);
-		for (i = 0; i < state->setHeadersCount; i++) {
-			free(state->setHeaders[i].propertyIndexes);
-		}
-		free(state->setHeaders);
-		state->setHeaders = NULL;
-		state->setHeadersCount = 0;
-		state->status = NOT_SET;
+	if (state->listed == false) {
+		state->next = started;
+		started = state;
+		state->listed = true;
 	}
 }
 
 /**
- * Called when the VCL is discarded. Frees the data set of that VCL alone.
+ * Removes the state from the list of started states. Call with startedLock
+ * held.
+ * @param state the state of the module for the VCL
+ */
+static void unlistState(vmodfod_state *state)
+{
+	vmodfod_state **current;
+	if (state->listed == true) {
+		for (current = &started; *current != NULL; current = &(*current)->next) {
+			if (*current == state) {
+				*current = state->next;
+				break;
+			}
+		}
+		state->next = NULL;
+		state->listed = false;
+	}
+}
+
+/**
+ * Frees the data set, if start loaded one.
+ * @param state the state of the module for the VCL
+ */
+static void freeDataSet(vmodfod_state *state)
+{
+	if (state->status == SUCCESS) {
+		ResourceManagerFree(&state->manager);
+	}
+	state->status = NOT_SET;
+}
+
+/**
+ * Releases a reference to the state, and frees it with its data set when
+ * no VCL holds one any more.
+ * @param state the state of the module for a VCL
+ */
+static void releaseState(vmodfod_state *state)
+{
+	size_t i;
+	bool last;
+	pthread_mutex_lock(&startedLock);
+	last = --state->refs == 0;
+	pthread_mutex_unlock(&startedLock);
+	if (last) {
+		freeDataSet(state);
+		free(state->performanceProfile);
+		free(state->requiredProperties);
+		free(state->propertyDelimiter);
+		for (i = 0; i < state->retiredCount; i++) {
+			free(state->retired[i]);
+		}
+		free(state->retired);
+		pthread_mutex_destroy(&state->lock);
+		free(state);
+	}
+}
+
+/**
+ * Called when the VCL is discarded. Releases the VCL's own state and any
+ * state it was using of another VCL.
  * @param ptr the state of the module for the VCL
  */
 static void stateFree(void *ptr)
 {
-	freeDataSet((vmodfod_state *)ptr);
-	free(ptr);
+	vmodfod_state *state = (vmodfod_state *)ptr, *borrowed;
+	pthread_mutex_lock(&startedLock);
+	unlistState(state);
+	borrowed = state->borrowed;
+	state->borrowed = NULL;
+	pthread_mutex_unlock(&startedLock);
+	if (borrowed != NULL) {
+		releaseState(borrowed);
+	}
+	releaseState(state);
 }
 
 VMODFOD_PRIV_FREE(stateFree)
 
 /**
- * Allocates the state of the module when a VCL is loaded.
+ * Allocates the state of the module when a VCL is loaded, and lists it for
+ * VCLs that do not call start while the VCL is warm.
  * @param ctx the context
  * @param priv the private memory pointer for the VCL
  * @param e the event identifier
@@ -88,24 +166,59 @@ int VMODFOD_EVENT(init_function)(
 {
 	vmodfod_state *state;
 	(void)ctx;
-	if (e == VCL_EVENT_LOAD) {
+	switch (e) {
+	case VCL_EVENT_LOAD:
 		state = (vmodfod_state *)calloc(1, sizeof(vmodfod_state));
-		if (state == NULL) {
+		if (state != NULL) {
+			state->performanceProfile = strdup("DEFAULT");
+			state->propertyDelimiter = strdup(",");
+		}
+		if (state == NULL ||
+			state->performanceProfile == NULL ||
+			state->propertyDelimiter == NULL ||
+			pthread_mutex_init(&state->lock, NULL) != 0) {
 			fprintf(stderr,
 				"vmod_fiftyonedegrees: Insufficient memory allocated.\n");
+			if (state != NULL) {
+				free(state->performanceProfile);
+				free(state->propertyDelimiter);
+				free(state);
+			}
 			return (-1);
 		}
-		state->performanceProfile = "DEFAULT";
-		state->propertyDelimiter = ",";
 		state->status = NOT_SET;
+		state->refs = 1;
 		priv->priv = state;
 		VMODFOD_PRIV_SET_FREE(priv, stateFree);
+		break;
+	case VCL_EVENT_WARM:
+		state = (vmodfod_state *)priv->priv;
+		pthread_mutex_lock(&startedLock);
+		state->warm = true;
+		if (__atomic_load_n(&state->status, __ATOMIC_ACQUIRE) == SUCCESS) {
+			listState(state);
+		}
+		pthread_mutex_unlock(&startedLock);
+		break;
+	case VCL_EVENT_COLD:
+		state = (vmodfod_state *)priv->priv;
+		pthread_mutex_lock(&startedLock);
+		state->warm = false;
+		unlistState(state);
+		pthread_mutex_unlock(&startedLock);
+		break;
+	default:
+		break;
 	}
 	return (0);
 }
 
 /**
- * Gets the state of the module for the VCL, if start has loaded its data set.
+ * Gets the state whose data set the VCL uses. That is the VCL's own state
+ * once start has loaded a data set. A VCL that has not called start uses
+ * the state of the warm VCL that started most recently, so a labelled VCL
+ * whose top VCL calls start gets values. It keeps using that state until it
+ * is discarded or calls start itself. In vcl_init a VCL uses only its own.
  * @param ctx the context
  * @param priv the private memory pointer for the VCL
  * @return the state, or NULL if there is no data set
@@ -114,8 +227,29 @@ static vmodfod_state *getStarted(
 	const struct vrt_ctx *ctx,
 	struct vmod_priv *priv)
 {
-	vmodfod_state *state = (vmodfod_state *)priv->priv;
-	if (state == NULL || state->status != SUCCESS) {
+	vmodfod_state *state = (vmodfod_state *)priv->priv, *candidate, *used = NULL;
+	if (state != NULL &&
+		__atomic_load_n(&state->status, __ATOMIC_ACQUIRE) == SUCCESS) {
+		return state;
+	}
+	if (state != NULL && ctx->method != VCL_MET_INIT) {
+		pthread_mutex_lock(&startedLock);
+		if (state->borrowed == NULL) {
+			for (candidate = started; candidate != NULL; candidate = candidate->next) {
+				if (candidate != state &&
+					(state->borrowed == NULL ||
+					candidate->startOrder > state->borrowed->startOrder)) {
+					state->borrowed = candidate;
+				}
+			}
+			if (state->borrowed != NULL) {
+				state->borrowed->refs++;
+			}
+		}
+		used = state->borrowed;
+		pthread_mutex_unlock(&startedLock);
+	}
+	if (used == NULL) {
 		if (ctx->vsl != NULL) {
 			VSLb(ctx->vsl, SLT_VCL_Error,
 				"vmod_fiftyonedegrees: start has not loaded a data set");
@@ -124,9 +258,67 @@ static vmodfod_state *getStarted(
 			fprintf(stderr,
 				"vmod_fiftyonedegrees: start has not loaded a data set\n");
 		}
-		return NULL;
 	}
-	return state;
+	return used;
+}
+
+/**
+ * Replaces a setting with a copy of the value VCL passes, as VCL keeps the
+ * strings it passes only for as long as it needs them. Outside vcl_init a
+ * request may still be reading the setting it replaces, so that string is
+ * kept until the state is freed.
+ * @param ctx the context
+ * @param state the state of the module for the VCL
+ * @param setting the setting to replace
+ * @param value the value VCL passes, or NULL
+ * @param allowNull whether NULL clears the setting, rather than leaving it
+ * as it is
+ */
+static void setString(
+	const struct vrt_ctx *ctx,
+	vmodfod_state *state,
+	char **setting,
+	const char *value,
+	bool allowNull)
+{
+	char *copy = NULL, **retired;
+	if (value == NULL && allowNull == false) {
+		return;
+	}
+	if (value != NULL && *setting != NULL && strcmp(value, *setting) == 0) {
+		return;
+	}
+	if (value == NULL && *setting == NULL) {
+		return;
+	}
+	if (value != NULL) {
+		copy = strdup(value);
+		if (copy == NULL) {
+			fprintf(stderr,
+				"vmod_fiftyonedegrees: Insufficient memory allocated.\n");
+			return;
+		}
+	}
+	pthread_mutex_lock(&state->lock);
+	if (*setting != NULL && ctx->method != VCL_MET_INIT) {
+		retired = (char **)realloc(
+			state->retired,
+			sizeof(char *) * (state->retiredCount + 1));
+		if (retired == NULL) {
+			pthread_mutex_unlock(&state->lock);
+			free(copy);
+			fprintf(stderr,
+				"vmod_fiftyonedegrees: Insufficient memory allocated.\n");
+			return;
+		}
+		state->retired = retired;
+		state->retired[state->retiredCount++] = *setting;
+	}
+	else {
+		free(*setting);
+	}
+	*setting = copy;
+	pthread_mutex_unlock(&state->lock);
 }
 
 /**
@@ -320,8 +512,7 @@ void vmod_set_properties(
 	VCL_STRING properties)
 {
 	vmodfod_state *state = (vmodfod_state *)priv->priv;
-	(void)ctx;
-	state->requiredProperties = properties;
+	setString(ctx, state, &state->requiredProperties, properties, true);
 }
 
 /**
@@ -337,8 +528,7 @@ void vmod_set_delimiter(
 	VCL_STRING delimiter)
 {
 	vmodfod_state *state = (vmodfod_state *)priv->priv;
-	(void)ctx;
-	state->propertyDelimiter = delimiter;
+	setString(ctx, state, &state->propertyDelimiter, delimiter, false);
 }
 
 /**
@@ -355,8 +545,7 @@ void vmod_set_performance_profile(
 	VCL_STRING performanceProfile)
 {
 	vmodfod_state *state = (vmodfod_state *)priv->priv;
-	(void)ctx;
-	state->performanceProfile = performanceProfile;
+	setString(ctx, state, &state->performanceProfile, performanceProfile, false);
 }
 
 /**
@@ -595,115 +784,52 @@ static const char* skipComponentName(const char *headerName)
 	return headerName;
 }
 
-static int getSetHeaderIndex(
-	const char **headerNames,
-	const char *headerName,
-	int setHeaderCount)
+/**
+ * Gets the name of the response header a SetHeader property gives values
+ * for, such as Accept-CH for SetHeaderBrowserAccept-CH.
+ * @param available the properties available in the data set
+ * @param index the index of the property in available
+ * @return the header name, or NULL if the property is not a SetHeader one
+ */
+static const char *getSetHeaderName(
+	PropertiesAvailable *available,
+	uint32_t index)
 {
-	int i;
-	for (i = 0; i < setHeaderCount; i++) {
-		if (strcmp(headerNames[i], headerName) == 0) {
-			return i;
-		}
+	const char *propertyName = STRING(available->items[index].name.data.ptr);
+	if (propertyName == NULL ||
+		strncmp(propertyName, "SetHeader", strlen("SetHeader")) != 0 ||
+		propertyName[strlen("SetHeader")] == '\0') {
+		return NULL;
 	}
-	return -1;
+	return skipComponentName(propertyName + strlen("SetHeader"));
 }
 
 /**
- * Finds the response headers the data set has SetHeader properties for.
- * @param state the state of the module for the VCL
+ * Logs the exception and the status, if a load or reload failed.
+ * @param exception the exception
+ * @param status the status of the load or reload
+ * @param filePath the path to the data file
  */
-static void initSetHeaders(vmodfod_state *state)
+static void logReloadFailure(
+	Exception *exception,
+	StatusCode status,
+	const char *filePath)
 {
-	vmodfod_setHeader *setHeader;
-	int i, setHeaderCount = 0;
-	uint32_t propertyIndex;
-	const char *propertyName, *headerName;
-	DataSetHash *dataSet = DataSetHashGet(&state->manager);
-
-	// Allocate more than we need here as it'll be freed by the end of the
-	// function anyway.
-	const char **headerNames = (const char **)malloc(sizeof(const char*) * dataSet->b.b.available->count);
-	if (headerNames == NULL) {
-		fprintf(stderr,
-			"vmod_fiftyonedegrees: Insufficient memory allocated.\n");
-		abort();
+	if (EXCEPTION_FAILED) {
+		logExceptionMessage(exception);
 	}
-	int *propertyCounts = (int*)malloc(sizeof(int) * dataSet->b.b.available->count);
-	if (propertyCounts == NULL) {
-		fprintf(stderr,
-			"vmod_fiftyonedegrees: Insufficient memory allocated.\n");
-		abort();
+	if (status != SUCCESS) {
+		// The data set already loaded stays in use.
+		loadFileError(status, filePath);
 	}
-
-	// Count the set header properties.
-	for (propertyIndex = 0;
-		propertyIndex < dataSet->b.b.available->count;
-		propertyIndex++) {
-		propertyName = STRING(
-			dataSet->b.b.available->items[propertyIndex].name.data.ptr);
-		if(strncmp(
-			propertyName,
-			"SetHeader", strlen("SetHeader")) == 0) {
-				headerName = skipComponentName(propertyName + strlen("SetHeader"));
-				if (getSetHeaderIndex(headerNames, headerName, setHeaderCount) < 0) {
-					headerNames[setHeaderCount] = headerName;
-					propertyCounts[setHeaderCount] = 0;
-					setHeaderCount++;
-				}
-				propertyCounts[getSetHeaderIndex(headerNames, headerName, setHeaderCount)]++;
-			}
-	}
-
-	// Allocate some space.
-	state->setHeaders = (vmodfod_setHeader*)malloc(sizeof(vmodfod_setHeader) * setHeaderCount);
-	if (state->setHeaders == NULL) {
-		fprintf(stderr,
-			"vmod_fiftyonedegrees: Insufficient memory allocated.\n");
-		abort();
-	}
-
-	state->setHeadersCount = setHeaderCount;
-
-	// Set the header names.
-	for (i = 0; i < setHeaderCount; i++) {
-		// This doesn't need to be allocated in separate memory
-		// as it won't be freed from the available properties.
-		state->setHeaders[i].name = headerNames[i];
-		// Set this to zero so we know where we are while filling.
-		state->setHeaders[i].propertyCount = 0;
-		state->setHeaders[i].propertyIndexes = (int*)malloc(sizeof(int) *  propertyCounts[i]);
-		if (state->setHeaders[i].propertyIndexes == NULL) {
-			fprintf(stderr,
-				"vmod_fiftyonedegrees: Insufficient memory allocated.\n");
-			abort();
-		}
-	}
-
-	// Fill the properties.
-	for (propertyIndex = 0;
-		propertyIndex < dataSet->b.b.available->count;
-		propertyIndex++) {
-		propertyName = STRING(
-			dataSet->b.b.available->items[propertyIndex].name.data.ptr);
-		if(strncmp(
-			propertyName,
-			"SetHeader", strlen("SetHeader")) == 0) {
-				headerName = skipComponentName(propertyName + strlen("SetHeader"));
-				setHeader = &state->setHeaders[getSetHeaderIndex(headerNames, headerName, setHeaderCount)];
-				setHeader->propertyIndexes[setHeader->propertyCount] =
-					dataSet->b.b.available->items[propertyIndex].requiredPropertyIndex;
-				setHeader->propertyCount++;
-			}
-	}
-	free(headerNames);
-	free(propertyCounts);
-	DataSetHashRelease(dataSet);
 }
 
 /**
  * VMOD Function
- * Start the 51Degrees module using the data file provided.
+ * Start the 51Degrees module using the data file provided. In vcl_init, or
+ * when the VCL has no data set, this loads the data set with the settings
+ * made before it. Elsewhere requests may be using the data set, so a later
+ * start replaces it with the given file as reload does.
  * @param ctx the context
  * @param priv the private memory pointer for the VCL
  * @param filePath the path to the data file to be used
@@ -714,19 +840,32 @@ void vmod_start(
 	VCL_STRING filePath)
 {
 	vmodfod_state *state = (vmodfod_state *)priv->priv;
-	(void)ctx;
+	StatusCode status;
 	EXCEPTION_CREATE;
 	PropertiesRequired properties = PropertiesDefault;
-	properties.string = state->requiredProperties;
 
-	// A later start in the same VCL replaces the data set.
+	pthread_mutex_lock(&state->lock);
+
+	if (state->status == SUCCESS && ctx->method != VCL_MET_INIT) {
+		status = HashReloadManagerFromFile(
+			&state->manager,
+			filePath,
+			exception);
+		logReloadFailure(exception, status, filePath);
+		pthread_mutex_unlock(&state->lock);
+		return;
+	}
+
+	// In vcl_init no request uses the VCL, and the state is not yet listed
+	// for other VCLs, so the data set can be freed and loaded again.
 	freeDataSet(state);
 
 	// Initialise the config object
 	initConfig(state);
+	properties.string = state->requiredProperties;
 
 	// Initialise the resource manager
-	state->status = HashInitManagerFromFile(
+	status = HashInitManagerFromFile(
 		&state->manager,
 		&state->config,
 		&properties,
@@ -734,13 +873,21 @@ void vmod_start(
 		exception);
 	EXCEPTION_THROW;
 
-	if (state->status != SUCCESS) {
+	if (status != SUCCESS) {
 		// The initialisation was unsuccessful,
 		// throw the correct error message and abort
-		loadFileErrorAbort(state->status, filePath);
+		loadFileErrorAbort(status, filePath);
 	}
+	__atomic_store_n(&state->status, SUCCESS, __ATOMIC_RELEASE);
 
-	initSetHeaders(state);
+	pthread_mutex_lock(&startedLock);
+	state->startOrder = ++startCount;
+	if (state->warm == true) {
+		listState(state);
+	}
+	pthread_mutex_unlock(&startedLock);
+
+	pthread_mutex_unlock(&state->lock);
 }
 
 /**
@@ -752,45 +899,43 @@ void vmod_start(
  * the VCL and the file path.
  */
 void vmod_reload(const struct vrt_ctx *ctx, struct VARGS(reload) *a) {
-	const char *filePath;
 	StatusCode status;
+	DataSetBase *dataset;
+	char *filePath = NULL;
 	vmodfod_state *state = getStarted(ctx, a->arg1);
 	if (state == NULL) {
 		return;
 	}
 
 	EXCEPTION_CREATE
+	pthread_mutex_lock(&state->lock);
 	// Check if a file path is given
 	if (a->valid_filePath) {
-		filePath = a->filePath;
 		// Reload the manager from the given file
 		status = HashReloadManagerFromFile(
 			&state->manager,
-			filePath,
+			a->filePath,
 			exception);
+		logReloadFailure(exception, status, a->filePath);
 	}
 	else
 	{
-		// Get a safe reference to dataset
-		DataSetBase *dataset = DataSetGet(&state->manager);
-		filePath = dataset->masterFileName;
+		// Keep the name of the original file for a message, as the reload
+		// releases the data set that holds it.
+		dataset = DataSetGet(&state->manager);
+		filePath = strdup(dataset->masterFileName);
+		DataSetRelease(dataset);
 		// Reload the manager from the original file
 		status = HashReloadManagerFromOriginalFile(
 			&state->manager,
 			exception);
-		// Release the safe reference
-		DataSetRelease(dataset);
+		logReloadFailure(
+			exception,
+			status,
+			filePath == NULL ? "the original data file" : filePath);
+		free(filePath);
 	}
-	if (EXCEPTION_FAILED) {
-		// Log an exception message
-		logExceptionMessage(exception);
-	}
-
-	if (status != SUCCESS) {
-		// The data set already loaded stays in use, so the state is
-		// unchanged.
-		loadFileError(status, filePath);
-	}
+	pthread_mutex_unlock(&state->lock);
 }
 
 /**
@@ -1985,7 +2130,9 @@ VCL_STRING vmod_get_javascript_single(
  * @param p pointer to the point in workspace memory to print the string
  * @param u the length of the available memory to write to
  * @param results the matched results to get the values from
- * @param header the set header to get property values for
+ * @param available the properties available in the data set of the results
+ * @param first the index in available of the first property for the header
+ * @param headerName the name of the header
  * @return the number of characters written, excluding the null terminator,
  * or u if the header does not fit
  */
@@ -1993,20 +2140,27 @@ static unsigned printSetHeaderToWorkspace(
 	char *p,
 	unsigned u,
 	ResultsHash *result,
-	vmodfod_setHeader *header)
+	PropertiesAvailable *available,
+	uint32_t first,
+	const char *headerName)
 {
-	size_t i;
+	uint32_t i;
 	unsigned v = 0;
 	unsigned lastValue;
 	bool written = false;
-	v += snprintf(p + v, u - v, "%s:", header->name);
+	const char *name;
+	v += snprintf(p + v, u - v, "%s:", headerName);
 	if (v >= u) {
 		// No space left for the header.
 		return u;
 	}
 
-	for (i = 0; i < header->propertyCount; i++)
+	for (i = first; i < available->count; i++)
 	{
+		name = getSetHeaderName(available, i);
+		if (name == NULL || strcmp(name, headerName) != 0) {
+			continue;
+		}
 		if (written == true) {
 			v += snprintf(p + v, u - v, ",");
 			if (v >= u) {
@@ -2016,7 +2170,7 @@ static unsigned printSetHeaderToWorkspace(
 		}
 		lastValue = writeValue(
 			result,
-			header->propertyIndexes[i],
+			available->items[i].requiredPropertyIndex,
 			p + v,
 			u - v,
 			false);
@@ -2038,16 +2192,44 @@ static unsigned printSetHeaderToWorkspace(
 }
 
 /**
+ * Whether the property is the first of the SetHeader properties for its
+ * header, so each header is written once.
+ * @param available the properties available in the data set
+ * @param index the index of the property in available
+ * @param headerName the name of the header the property gives values for
+ * @return true if no earlier property gives values for the header
+ */
+static bool isFirstForHeader(
+	PropertiesAvailable *available,
+	uint32_t index,
+	const char *headerName)
+{
+	uint32_t i;
+	const char *name;
+	for (i = 0; i < index; i++) {
+		name = getSetHeaderName(available, i);
+		if (name != NULL && strcmp(name, headerName) == 0) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
  * VMOD Function
  * Set the response headers which are supported by the requesting browser. For example,
- * client-hint headers on newer versions of Chrome.
+ * client-hint headers on newer versions of Chrome. The headers and the
+ * properties that give their values are read from the data set the results
+ * hold, so they always belong to the data set that made the results, also
+ * after a reload.
  * @param ctx the context
  * @param priv the private memory pointer for the VCL
  */
 void vmod_set_resp_headers(const struct vrt_ctx *ctx, struct vmod_priv *priv)
 {
-	size_t i;
-	vmodfod_setHeader *setHeader;
+	uint32_t i;
+	PropertiesAvailable *available;
+	const char *headerName;
 	char *currentHeaderString,
 		*existingValue,
 		*existingHdr;
@@ -2077,7 +2259,7 @@ void vmod_set_resp_headers(const struct vrt_ctx *ctx, struct vmod_priv *priv)
 		ctx,
 		&state->manager,
 		exception);
-	
+
 	// Check for no memory, or an exception, and return
 	if (results == NULL) {
 		fprintf(stderr, "vmod_fiftyonedegrees: Insufficient memory allocated.\n");
@@ -2090,16 +2272,23 @@ void vmod_set_resp_headers(const struct vrt_ctx *ctx, struct vmod_priv *priv)
 		WS_Release(ctx->ws, 0);
 		return;
 	}
-	
-	for (i = 0; i < state->setHeadersCount; i++) {
-		setHeader = &state->setHeaders[i];
+
+	available = ((DataSetHash *)results->b.b.dataSet)->b.b.available;
+	for (i = 0; i < available->count; i++) {
+		headerName = getSetHeaderName(available, i);
+		if (headerName == NULL ||
+			isFirstForHeader(available, i, headerName) == false) {
+			continue;
+		}
 		// Write the header to the workspace memory.
 		currentHeaderString = p + v;
 		headerLength = printSetHeaderToWorkspace(
 				p + v,
 				u - v,
 				results,
-				setHeader);
+				available,
+				i,
+				headerName);
 		v += headerLength;
 		if (v >= u) {
 			// No space, reset and leave.
@@ -2107,11 +2296,11 @@ void vmod_set_resp_headers(const struct vrt_ctx *ctx, struct vmod_priv *priv)
 			WS_Release(ctx->ws, 0);
 			return;
 		}
-		if (headerLength > strlen(setHeader->name) + 1) {
+		if (headerLength > strlen(headerName) + 1) {
 			// If there are values for the header (i.e. more than just
 			// "[headername]:" was written), then write to the response header
 			// collection.
-			existingValue = searchHeaders(ctx->http_resp, setHeader->name);
+			existingValue = searchHeaders(ctx->http_resp, headerName);
 			if (existingValue != NULL) {
 				// Append the existing value to the end of the header.
 				v += snprintf(p + v, u - v, ", %s", existingValue);
@@ -2129,7 +2318,7 @@ void vmod_set_resp_headers(const struct vrt_ctx *ctx, struct vmod_priv *priv)
 				// Construct the existing header name prefixed with
 				// the length.
 				existingHdr = p + v;
-				v += snprintf(existingHdr, u - v, "0%s:", setHeader->name);
+				v += snprintf(existingHdr, u - v, "0%s:", headerName);
 				if (v >= u) {
 					// No space, reset and leave.
 					ResultsHashFree(results);
@@ -2143,6 +2332,10 @@ void vmod_set_resp_headers(const struct vrt_ctx *ctx, struct vmod_priv *priv)
 				vmodfodUnsetHeader(ctx->http_resp, existingHdr);
 			}
 			http_SetHeader(ctx->http_resp, currentHeaderString);
+		}
+		else {
+			// Nothing was written for the header, so its name is not kept.
+			v -= headerLength;
 		}
 	}
 	ResultsHashFree(results);
