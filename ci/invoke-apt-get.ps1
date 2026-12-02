@@ -16,18 +16,16 @@
     rest, and a time limit that ends a download never leaves dpkg part way
     through installing a package.
 
-    The limits come from the runners. In the 80 Build and Test jobs of the
-    dry runs 46834318133, 46838526666 and 46839385770, a mirror that was
-    sending sent as slowly as 68.8 kB/s, 15 MB in 220 seconds, and the
-    largest download, 66 MB, took 261 seconds. An update took up to 64
-    seconds, in job 143115748007. A mirror that stopped sending never started
-    again within an attempt: each such attempt ran to its full limit, and a
-    later attempt fetched the rest. So an attempt may take 90 seconds, more
-    than the slowest update, and a download slower than that finishes over
-    several attempts. Ten attempts give 900 seconds, three times the slowest
-    download seen. Installing from the downloaded packages took at most 12
-    seconds, in jobs 143115748007, 143131064532 and 143299600628, and
-    InstallSeconds gives it 300.
+    The limits come from the runners. A mirror that was sending sent as
+    slowly as 68.8 kB/s, 15 MB in 220 seconds, and the longest download, 66
+    MB, took 261 seconds. An update took up to 64 seconds. A mirror that
+    stopped sending never started again within an attempt: each such attempt
+    ran to its full limit, and a later attempt fetched the rest. So an
+    attempt may take 90 seconds, more than the slowest update, and a
+    download slower than that finishes over several attempts. Ten attempts
+    give 900 seconds, three times the slowest download seen. Installing from
+    the downloaded packages took at most 18.6 seconds, and InstallSeconds
+    gives it 300.
 
 .PARAMETER Arguments
     What apt-get is to do, such as update, or install and the package names.
