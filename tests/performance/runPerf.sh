@@ -18,8 +18,9 @@
 #
 # The names earlier releases read still work, with a warning, after the
 # argument or name that replaced each: ENGINE and BUILD_PATH, which give the
-# engine and the modules folder when there are no arguments, DATA_FILE,
-# EVIDENCE for device detection, AB, CONCURRENCY and PASSES_PER_WORKER.
+# engine (ipi, or else hash) and the folder of the modules and the data
+# when there are no arguments, DATA_FILE, EVIDENCE for device detection,
+# AB, CONCURRENCY and PASSES_PER_WORKER.
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
@@ -35,9 +36,15 @@ if [ "${#earlier[@]}" -gt 0 ]; then
 		"future release. Give the engine and the modules folder as arguments," \
 		"and name the files with _51DEGREES_DD_PATH, _51DEGREES_IPI_PATH and" \
 		"_51DEGREES_EVIDENCE_YAML." >&2
-	if [ "$#" -eq 0 ]; then
-		set -- "${ENGINE:-hash}" "${BUILD_PATH:-$HERE/../../..}"
+fi
+DATA="$HERE/../../../cxx/data"
+if [ "$#" -eq 0 ] && [ "${#earlier[@]}" -gt 0 ]; then
+	if [ "${ENGINE:-}" == "ipi" ]; then
+		set -- ipi "${BUILD_PATH:-$HERE/../../..}"
+	else
+		set -- hash "${BUILD_PATH:-$HERE/../../..}"
 	fi
+	DATA="$2/cxx/data"
 fi
 
 if [ "$#" -ne 2 ] || { [ "$1" != "hash" ] && [ "$1" != "ipi" ]; }; then
@@ -47,7 +54,6 @@ fi
 engine=$1
 modules=$2
 
-DATA="${BUILD_PATH:-$HERE/../../..}/cxx/data"
 HOST=127.0.0.1:3000
 WORKERS=${CONCURRENCY:-$(nproc)}
 PASSES=$((${PASSES_PER_WORKER:-20000} * WORKERS))
