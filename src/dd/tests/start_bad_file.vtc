@@ -1,0 +1,111 @@
+#
+# This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+# Copyright 2020 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
+# Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+#
+# This Original Work is licensed under the European Union Public Licence (EUPL)
+# v.1.2 and is subject to its terms as set out below.
+#
+# If a copy of the EUPL was not distributed with this file, You can obtain
+# one at https://opensource.org/licenses/EUPL-1.2.
+#
+# The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+# amended by the European Commission) shall be deemed incompatible for
+# the purposes of the Work and the provisions of the compatibility
+# clause in Article 5 of the EUPL shall not apply.
+#
+# If using the Work as, or as part of, a network application, by
+# including the attribution notice(s) required under Article 5 of the EUPL
+# in the end user terms of the application under an appropriate heading,
+# such notice(s) shall fulfill the requirements of that article.
+#
+
+varnishtest "A data file which cannot be used fails the VCL or the request that started it, and nothing else"
+
+server s1 -repeat 20 {
+	rxreq
+	txresp
+} -start
+
+# A copy of the data file which says it is version 4.5. The version is held in
+# the first two 32 bit numbers of the file.
+shell {
+	f="${vmod_fod_datafile}"
+	{ head -c 4 "$f"; printf '\005\000\000\000'; tail -c +9 "$f"; } > "${tmpdir}/old.hash"
+}
+
+${vcache} v1 -vcl+backend {} -start
+
+${vcache} v1 -errvcl "could not be found" {
+	backend default { .host = "${s1_addr}"; .port = "${s1_port}"; }
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.start("${tmpdir}/not-a-file.hash");
+	}
+}
+
+${vcache} v1 -errvcl "unsupported version" {
+	backend default { .host = "${s1_addr}"; .port = "${s1_port}"; }
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.start("${tmpdir}/old.hash");
+	}
+}
+
+${vcache} v1 -errvcl "start needs the path" {
+	backend default { .host = "${s1_addr}"; .port = "${s1_port}"; }
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.start("");
+	}
+}
+
+# Varnish is still running, and a good file loads. A start from a request
+# with a file that cannot be used fails that request only.
+${vcache} v1 -vcl+backend {
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_recv {
+		if (req.url == "/bad") {
+			fiftyonedegrees.start("${tmpdir}/old.hash");
+		}
+	}
+	sub vcl_deliver {
+		set resp.http.values = fiftyonedegrees.match_all("IsMobile,PlatformName");
+	}
+}
+
+client c1 {
+	txreq -url "/bad" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.values == "False,Windows"
+	txreq -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.values == "False,Windows"
+} -run
+
+# A VCL with no data set of its own whose request starts a file that cannot
+# be used fails that request.
+${vcache} v1 -vcl+backend {
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_recv {
+		if (req.url == "/bad") {
+			fiftyonedegrees.start("${tmpdir}/old.hash");
+		}
+	}
+	sub vcl_deliver {
+		set resp.http.values = fiftyonedegrees.match_all("IsMobile,PlatformName");
+	}
+}
+
+client c2 {
+	txreq -url "/bad" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.status == 503
+} -run
+
+${vcache} v1 -cliexpect "Child has not panicked" "panic.show"

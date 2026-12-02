@@ -41,7 +41,10 @@ Return value
 	VOID
 Description
 	Initialises the 51Degrees resource manager with the data file path
-	provided.
+	provided. If the file cannot be used, in vcl_init the VCL does not
+	load and Varnish carries on with the VCL it had. Outside vcl_init a
+	VCL that has a data set keeps it, and one that has none fails the
+	request.
 Example
         ::
 
