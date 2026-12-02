@@ -33,8 +33,14 @@ else
 	@false
 endif
 
-datafile = $(or $(_51DEGREES_DD_PATH),@FIFTYONEDEGREES_DATAFILE_ABSOLUTE@)
-datafile_ipi = $(or $(_51DEGREES_IPI_PATH),@FIFTYONEDEGREES_DATAFILE_IPI_ABSOLUTE@)
+# 51DEGREES_DD_PATH and 51DEGREES_IPI_PATH are the names earlier releases
+# read. They still work, and data-files warns with the name to use instead.
+# Where both are set, the _51DEGREES_ name is used.
+datafile = $(or $(_51DEGREES_DD_PATH),$(51DEGREES_DD_PATH),@FIFTYONEDEGREES_DATAFILE_ABSOLUTE@)
+datafile_ipi = $(or $(_51DEGREES_IPI_PATH),$(51DEGREES_IPI_PATH),@FIFTYONEDEGREES_DATAFILE_IPI_ABSOLUTE@)
+old_name_used = $(1) is deprecated and will be removed in a future release. Use $(2) instead.
+old_name_ignored = $(1) is ignored, because $(2) is also set. Use $(2) only.
+old_name_message = $(if $($(1)),$(if $($(2)),$(call old_name_ignored,$(1),$(2)),$(call old_name_used,$(1),$(2))))
 
 # A fresh clone has no data files. When a file in use is the free one that
 # configure names by default and it is missing, the data repository's script
@@ -52,6 +58,9 @@ example_datafile_ipi = $(if $(filter $(default_datafile_ipi),$(datafile_ipi)),$(
 
 .PHONY: data-files
 data-files:
+	@for message in "$(call old_name_message,51DEGREES_DD_PATH,_51DEGREES_DD_PATH)" \
+		"$(call old_name_message,51DEGREES_IPI_PATH,_51DEGREES_IPI_PATH)"; do \
+		if [ -n "$$message" ]; then echo "warning: $$message" >&2; fi; done
 	@if [ "$(datafile)" = "$(default_datafile)" ] && [ ! -f "$(datafile)" ]; then \
 		$(get_data_files) 51Degrees-LiteV4.1.hash; fi
 	@if [ "$(datafile_ipi)" = "$(default_datafile_ipi)" ] && [ ! -f "$(datafile_ipi)" ]; then \
