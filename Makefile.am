@@ -72,7 +72,7 @@ EXAMPLE_TESTS = $(top_srcdir)/tests/examples/*.vtc
 .PHONY: $(EXAMPLE_TESTS)
 
 $(top_srcdir)/tests/examples/*.vtc: data-files
-	@VARNISHTEST@ -Dvarnishd=@VARNISHD@ -Dvcache=@VCACHE@ -Dvmod_ipi_datafile=$(datafile_ipi) -Dvmod_ipi_example_datafile=$(example_datafile_ipi) -Dvmod_fod_datafile=$(datafile) -Dvmod_topbuild=$(abs_top_builddir) -Dvmod_topsrc=$(abs_top_srcdir) $@ \
+	@VARNISHTEST@ -Dvarnishd=@VARNISHD@ -Dvcache=@VCACHE@ -Dvmod_ipi_datafile=$(datafile_ipi) -Dvmod_ipi_example_datafile=$(example_datafile_ipi) -Dvmod_fod_datafile=$(datafile) -Dvmod_topbuild=$(abs_top_builddir) -Dvmod_topsrc=$(abs_top_srcdir) $(if $(findstring tenAtOnce,$@),-n 40,) $@ \
 	|| EC=$$?; if [ "$$EC" != "77" ] ; then (exit $$EC) ; fi;
 
 # Runs each example, so what the examples show stays true.
