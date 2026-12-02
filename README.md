@@ -366,6 +366,8 @@ The tests read these names from the environment, and `make check` also takes the
 
 With a name not set, `make check` uses the file `configure` was given, and the performance test the free file in `cxx/data`. CI needs the secrets that [ci/README.md](ci/README.md) lists.
 
+`make check` still reads `51DEGREES_DD_PATH` and `51DEGREES_IPI_PATH`, the names earlier releases used, and warns with the name to use instead. Where both are set, the `_51DEGREES_` name is used. The earlier names will be removed in a future release.
+
 ## IP Intelligence
 
 The `fiftyonedegrees_ipi` module looks up an IP address and returns the properties of the network it belongs to. It is a separate module because IP Intelligence needs the common C code compiled differently from Device Detection, so one library cannot hold both. `make install` installs both modules, and each VCL imports the ones it uses.
