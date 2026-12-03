@@ -1020,57 +1020,98 @@ void vmod_reload(const struct vrt_ctx *ctx, struct VARGS(reload) *a) {
 	pthread_mutex_unlock(&state->lock);
 }
 
+/** The character between the names in a list of properties. */
+#define VMODFOD_PROPERTY_SEPARATOR ','
+
 /**
- * Get the number of separators contained in a string. Separators include
- * ',', '|', ' ', and '\t'.
- * @param input to search for separators
- * @return the number of separators found
+ * Whether a character is white space around a name in a list of properties.
+ * @param c the character
+ * @return true for a space or a tab
  */
-static int32_t getSeparatorCount(const char* input) {
-	int32_t index = 0, count = 0;
-	if (input != NULL && *input != 0) {
-		while (*(input + index) != 0) {
-			if (*(input + index) == ',' ||
-				*(input + index) == '|' ||
-				*(input + index) == ' ' ||
-				*(input + index) == '\t')
-				count++;
-			index++;
-		}
-		return count + 1;
-	}
-	return 0;
+static bool isSpaceAroundName(char c)
+{
+	return c == ' ' || c == '\t';
 }
 
 /**
- * Populate an array of strings from a comma separated string. The comma
- * characters are replaced with null terminators to allow the array elements
- * to point to the strings directly.
- * @param propertiesString the string containing property names
- * @param propertiesArray memory allocated for the array
- * @param propertiesCount the number of properties contained in the string
- * @return a newly allocated array pointing to the property names
+ * Finds the names in a comma separated list of properties. Spaces and tabs
+ * around a name are not part of it. An empty name is kept, so that each value
+ * stays in the place of the name it is for, and an empty list has no names.
+ * Counting and splitting both happen here, so the array is always the size
+ * the count gives.
+ * @param names the list, which is changed only when an array is given
+ * @param array NULL to count the names, or an array the size of the count, to
+ * end each name in place and point an element at it
+ * @return the number of names
  */
-static void stringToArray(
-	char *propertiesString,
-	char **propertiesArray,
-	int propertiesCount)
+static int findPropertyNames(char *names, char **array)
 {
-	int charPos, index;
-	int propertiesStringLength = strlen(propertiesString);
-
-	index = 0;
-	propertiesArray[index++] = propertiesString;
-
-	for (charPos = 0;
-		charPos < propertiesStringLength && index < propertiesCount;
-		charPos++)
-	{
-		if (propertiesString[charPos] == ',') {
-			propertiesString[charPos] = '\0';
-			propertiesArray[index++] = propertiesString + charPos + 1;
+	int count = 0;
+	char *start, *end, *next;
+	if (names == NULL || *names == '\0') {
+		return 0;
+	}
+	for (start = names; ; start = next + 1) {
+		next = strchr(start, VMODFOD_PROPERTY_SEPARATOR);
+		end = next == NULL ? start + strlen(start) : next;
+		while (start < end && isSpaceAroundName(*start)) {
+			start++;
+		}
+		while (end > start && isSpaceAroundName(end[-1])) {
+			end--;
+		}
+		if (array != NULL) {
+			*end = '\0';
+			array[count] = start;
+		}
+		count++;
+		if (next == NULL) {
+			return count;
 		}
 	}
+}
+
+/**
+ * Copies a list of properties to the start of reserved workspace, and points
+ * an array of names at the copy. The copy can be changed, unlike the list.
+ * The array follows the copy, aligned for a pointer as the workspace is.
+ * @param list the list, where NULL is a list of one empty name, which gives
+ * N/A as a name that is not a property does
+ * @param p the start of the reserved workspace
+ * @param u the length of the reserved workspace
+ * @param array set to the array of names
+ * @param count set to the number of names
+ * @return the length used by the copy and the array, or 0 if they do not fit
+ */
+static unsigned copyPropertyNames(
+	const char *list,
+	char *p,
+	unsigned u,
+	char ***array,
+	int *count)
+{
+	unsigned v;
+	bool notSet = list == NULL;
+	// A length of u or more means the copy and its null terminator do not
+	// fit.
+	v = snprintf(p, u, "%s", notSet ? "" : list);
+	if (v >= u) {
+		return 0;
+	}
+	// Skip over the null terminator.
+	v = PRNDUP(v + 1);
+	*count = notSet ? 1 : findPropertyNames(p, NULL);
+	if (v > u || (unsigned)*count > (u - v) / sizeof(char *)) {
+		return 0;
+	}
+	*array = (char **)(p + v);
+	if (notSet) {
+		(*array)[0] = p;
+	}
+	else {
+		findPropertyNames(p, *array);
+	}
+	return v + sizeof(char *) * *count;
 }
 
 /**
@@ -1424,7 +1465,7 @@ VCL_STRING vmod_match_single(
 
 	int propertiesCount;
 	char **propertiesArray;
-	char *propertiesString, *returnString;
+	char *returnString;
 
 	vmodfod_state *state = getStarted(ctx, priv);
 	if (state == NULL) {
@@ -1434,33 +1475,17 @@ VCL_STRING vmod_match_single(
 	// Reserve some workspace.
 	u = vmodfodReserve(ctx->ws, &p);
 
-	// Copy the properties string to the workspace memorys.
-	v += snprintf(p, u, "%s", propertyInputString);
-	if (v > u) {
+	v = copyPropertyNames(
+		propertyInputString,
+		p,
+		u,
+		&propertiesArray,
+		&propertiesCount);
+	if (v == 0) {
 		WS_Release(ctx->ws, 0);
 		return (NULL);
 	}
-	// Skip over the null terminator.
-	v++;
-
-	// This string is modifiable unlike propertyInputString, so getProperties
-	// can replace separators with null terminators.
-	propertiesString = p;
-
-	// Get the number of properties in the properties string.
-	propertiesCount = getSeparatorCount(propertiesString);
-	// Create a properties array by using pionters to the correct point in the
-	// properties string. The array follows the string, aligned for a pointer
-	// as the workspace is.
-	v = PRNDUP(v);
-	propertiesArray = (char **)(p + v);
-	v += sizeof(char *) * propertiesCount;
-	if (v > u) {
-		WS_Release(ctx->ws, 0);
-		return (NULL);
-	}
-	stringToArray(propertiesString, propertiesArray, propertiesCount);
-	// Move over the array memory.
+	// Move over the names.
 	returnString = p + v;
 
 	// Get a results instance to work on.
@@ -1970,7 +1995,7 @@ static VCL_STRING printMatch(
 	// printed respectively.
 	unsigned u, v = 0;
 
-	char *propertiesString, *returnString;
+	char *returnString;
 	int propertiesCount;
 	char **propertiesArray;
 
@@ -1988,35 +2013,18 @@ static VCL_STRING printMatch(
 	// Reserve some workspace.
 	u = vmodfodReserve(ctx->ws, &p);
 
-	// Copy the properties string to the workspace memory.
-	v += snprintf(p, u, "%s", propertyInputString);
-	if (v > u) {
+	v = copyPropertyNames(
+		propertyInputString,
+		p,
+		u,
+		&propertiesArray,
+		&propertiesCount);
+	if (v == 0) {
 		ResultsHashFree(results);
 		WS_Release(ctx->ws, 0);
 		return (NULL);
 	}
-	// Skip over the null terminator.
-	v++;
-
-	// This string is modifiable unlike propertyInputString, so getProperties
-	// can replace separators with null terminators.
-	propertiesString = p;
-
-	// Get the number of properties in the properties string.
-	propertiesCount = getSeparatorCount(propertiesString);
-	// Create a properties array by using pointers to the correct point in the
-	// properties string. The array follows the string, aligned for a pointer
-	// as the workspace is.
-	v = PRNDUP(v);
-	propertiesArray = (char **)(p + v);
-	v += sizeof(char *) * propertiesCount;
-	if (v > u) {
-		ResultsHashFree(results);
-		WS_Release(ctx->ws, 0);
-		return (NULL);
-	}
-	stringToArray(propertiesString, propertiesArray, propertiesCount);
-	// Move over the array memory.
+	// Move over the names.
 	returnString = p + v;
 
 	// Print the values to the workspace memory that has been reserved.

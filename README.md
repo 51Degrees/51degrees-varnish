@@ -273,7 +273,7 @@ X-IsMobile: True
 
 ## Device detection functions
 
-These are the functions of the `fiftyonedegrees` module which find a device. They all return a string, and the properties are a comma separated list.
+These are the functions of the `fiftyonedegrees` module which find a device. They all return a string, and the properties are a comma separated list, such as `"IsMobile, PlatformName"`. Spaces and tabs around a name are not part of it, and any other character, such as a pipe, is. An empty name gives `N/A` in its place. A list that is not set, such as a header the request does not have, gives `N/A`.
 
 | Function | Evidence it uses |
 | --- | --- |
@@ -411,7 +411,7 @@ sub vcl_recv {
 | --- | --- |
 | `start(filePath)` | Loads the data file. If the file cannot be used the VCL does not load, and Varnish carries on with the VCL it had. |
 | `reload(filePath)` | Reloads the data, from the original file if no path is given. If that fails the data already loaded stays in use. |
-| `match(properties, ip)` | Returns the values of the comma separated properties for an IP address. |
+| `match(properties, ip)` | Returns the values of the comma separated properties for an IP address. Every character between the commas is part of a name, spaces included. |
 | `set_properties(properties)` | Before `start`, sets the properties to load. Loading only the ones needed reduces memory use and makes each match faster. With the default profile only what they read is held in memory. By default all of them are loaded. |
 | `set_delimiter(delimiter)` | Before `start`, sets what separates the values of different properties. By default this is a comma. |
 | `set_performance_profile(profile)` | Before `start`, sets how much of the data is held in memory, one of `DEFAULT`, `IN_MEMORY`, `HIGH_PERFORMANCE`, `LOW_MEMORY` or `BALANCED`. By default `DEFAULT` is used, which is `HIGH_PERFORMANCE`, as [Performance profile](#performance-profile) explains. |
