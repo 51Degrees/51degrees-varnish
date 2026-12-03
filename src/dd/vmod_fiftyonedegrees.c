@@ -1020,55 +1020,53 @@ void vmod_reload(const struct vrt_ctx *ctx, struct VARGS(reload) *a) {
 	pthread_mutex_unlock(&state->lock);
 }
 
+/** The character between the names in a list of properties. */
+#define VMODFOD_PROPERTY_SEPARATOR ','
+
 /**
- * Get the number of separators contained in a string. Separators include
- * ',', '|', ' ', and '\t'.
- * @param input to search for separators
- * @return the number of separators found
+ * Whether a character is white space around a name in a list of properties.
+ * @param c the character
+ * @return true for a space or a tab
  */
-static int32_t getSeparatorCount(const char* input) {
-	int32_t index = 0, count = 0;
-	if (input != NULL && *input != 0) {
-		while (*(input + index) != 0) {
-			if (*(input + index) == ',' ||
-				*(input + index) == '|' ||
-				*(input + index) == ' ' ||
-				*(input + index) == '\t')
-				count++;
-			index++;
-		}
-		return count + 1;
-	}
-	return 0;
+static bool isSpaceAroundName(char c)
+{
+	return c == ' ' || c == '\t';
 }
 
 /**
- * Populate an array of strings from a comma separated string. The comma
- * characters are replaced with null terminators to allow the array elements
- * to point to the strings directly.
- * @param propertiesString the string containing property names
- * @param propertiesArray memory allocated for the array
- * @param propertiesCount the number of properties contained in the string
- * @return a newly allocated array pointing to the property names
+ * Finds the names in a comma separated list of properties. Spaces and tabs
+ * around a name are not part of it. An empty name is kept, so that each value
+ * stays in the place of the name it is for, and an empty list has no names.
+ * Counting and splitting both happen here, so the array is always the size
+ * the count gives.
+ * @param names the list, which is changed only when an array is given
+ * @param array NULL to count the names, or an array the size of the count, to
+ * end each name in place and point an element at it
+ * @return the number of names
  */
-static void stringToArray(
-	char *propertiesString,
-	char **propertiesArray,
-	int propertiesCount)
+static int findPropertyNames(char *names, char **array)
 {
-	int charPos, index;
-	int propertiesStringLength = strlen(propertiesString);
-
-	index = 0;
-	propertiesArray[index++] = propertiesString;
-
-	for (charPos = 0;
-		charPos < propertiesStringLength && index < propertiesCount;
-		charPos++)
-	{
-		if (propertiesString[charPos] == ',') {
-			propertiesString[charPos] = '\0';
-			propertiesArray[index++] = propertiesString + charPos + 1;
+	int count = 0;
+	char *start, *end, *next;
+	if (names == NULL || *names == '\0') {
+		return 0;
+	}
+	for (start = names; ; start = next + 1) {
+		next = strchr(start, VMODFOD_PROPERTY_SEPARATOR);
+		end = next == NULL ? start + strlen(start) : next;
+		while (start < end && isSpaceAroundName(*start)) {
+			start++;
+		}
+		while (end > start && isSpaceAroundName(end[-1])) {
+			end--;
+		}
+		if (array != NULL) {
+			*end = '\0';
+			array[count] = start;
+		}
+		count++;
+		if (next == NULL) {
+			return count;
 		}
 	}
 }
@@ -1433,15 +1431,13 @@ VCL_STRING vmod_match_single(
 	// Skip over the null terminator.
 	v++;
 
-	// This string is modifiable unlike propertyInputString, so getProperties
-	// can replace separators with null terminators.
+	// This string is modifiable unlike propertyInputString, so
+	// findPropertyNames can end each name in place.
 	propertiesString = p;
 
-	// Get the number of properties in the properties string.
-	propertiesCount = getSeparatorCount(propertiesString);
-	// Create a properties array by using pionters to the correct point in the
-	// properties string. The array follows the string, aligned for a pointer
-	// as the workspace is.
+	// Count the names, then point an array at each of them. The array
+	// follows the string, aligned for a pointer as the workspace is.
+	propertiesCount = findPropertyNames(propertiesString, NULL);
 	v = PRNDUP(v);
 	propertiesArray = (char **)(p + v);
 	v += sizeof(char *) * propertiesCount;
@@ -1449,7 +1445,7 @@ VCL_STRING vmod_match_single(
 		WS_Release(ctx->ws, 0);
 		return (NULL);
 	}
-	stringToArray(propertiesString, propertiesArray, propertiesCount);
+	findPropertyNames(propertiesString, propertiesArray);
 	// Move over the array memory.
 	returnString = p + v;
 
@@ -1967,15 +1963,13 @@ static VCL_STRING printMatch(
 	// Skip over the null terminator.
 	v++;
 
-	// This string is modifiable unlike propertyInputString, so getProperties
-	// can replace separators with null terminators.
+	// This string is modifiable unlike propertyInputString, so
+	// findPropertyNames can end each name in place.
 	propertiesString = p;
 
-	// Get the number of properties in the properties string.
-	propertiesCount = getSeparatorCount(propertiesString);
-	// Create a properties array by using pointers to the correct point in the
-	// properties string. The array follows the string, aligned for a pointer
-	// as the workspace is.
+	// Count the names, then point an array at each of them. The array
+	// follows the string, aligned for a pointer as the workspace is.
+	propertiesCount = findPropertyNames(propertiesString, NULL);
 	v = PRNDUP(v);
 	propertiesArray = (char **)(p + v);
 	v += sizeof(char *) * propertiesCount;
@@ -1984,7 +1978,7 @@ static VCL_STRING printMatch(
 		WS_Release(ctx->ws, 0);
 		return (NULL);
 	}
-	stringToArray(propertiesString, propertiesArray, propertiesCount);
+	findPropertyNames(propertiesString, propertiesArray);
 	// Move over the array memory.
 	returnString = p + v;
 

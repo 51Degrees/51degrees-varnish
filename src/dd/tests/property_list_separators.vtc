@@ -1,0 +1,72 @@
+#
+# This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+# Copyright 2020 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
+# Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+#
+# This Original Work is licensed under the European Union Public Licence (EUPL)
+# v.1.2 and is subject to its terms as set out below.
+#
+# If a copy of the EUPL was not distributed with this file, You can obtain
+# one at https://opensource.org/licenses/EUPL-1.2.
+#
+# The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+# amended by the European Commission) shall be deemed incompatible for
+# the purposes of the Work and the provisions of the compatibility
+# clause in Article 5 of the EUPL shall not apply.
+#
+# If using the Work as, or as part of, a network application, by
+# including the attribution notice(s) required under Article 5 of the EUPL
+# in the end user terms of the application under an appropriate heading,
+# such notice(s) shall fulfill the requirements of that article.
+#
+
+varnishtest "Property lists are split at commas, with the spaces around each name left out"
+
+# The names in a list are separated by commas. Spaces and tabs around a name
+# are not part of it, and any other character is. An empty name gives N/A in
+# its place, as a name that is not a property does. The requests carry a long
+# header so the workspace holds more than zeros before the names are read.
+
+server s1 -repeat 10 {
+	rxreq
+	txresp
+} -start
+
+${vcache} v1 -vcl+backend {
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_deliver {
+		set resp.http.space = fiftyonedegrees.match_all("IsMobile, PlatformName");
+		set resp.http.tab = fiftyonedegrees.match_all({"IsMobile,	PlatformName"});
+		set resp.http.around = fiftyonedegrees.match_all({" IsMobile ,	PlatformName	"});
+		set resp.http.empty-names = fiftyonedegrees.match_all(",IsMobile,,PlatformName,");
+		set resp.http.no-names = fiftyonedegrees.match_all(" , ,");
+		set resp.http.pipe = fiftyonedegrees.match_all("IsMobile|PlatformName");
+		set resp.http.inner-space = fiftyonedegrees.match_all("IsMobile,Platform Name");
+		set resp.http.single = fiftyonedegrees.match_single(
+			req.http.user-agent,
+			"IsMobile, PlatformName");
+		set resp.http.client-hints = fiftyonedegrees.match_ua_client_hints(
+			"IsMobile, PlatformName");
+	}
+} -start
+
+client c1 -repeat 10 {
+	txreq -url "/" -hdr "User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 7_1 like Mac OS X) AppleWebKit/537.51.2 (KHTML, like Gecko) Version/7.0 Mobile/11D167 Safari/9537.53" -hdr "X-Filler: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.space == "True,iOS"
+	expect resp.http.tab == "True,iOS"
+	expect resp.http.around == "True,iOS"
+	expect resp.http.empty-names == "N/A,True,N/A,iOS,N/A"
+	expect resp.http.no-names == "N/A,N/A,N/A"
+	expect resp.http.pipe == "N/A"
+	expect resp.http.inner-space == "True,N/A"
+	expect resp.http.single == "True,iOS"
+	expect resp.http.client-hints == "True,iOS"
+} -run
+
+${vcache} v1 -expect MGT.child_panic == 0
+${vcache} v1 -expect MGT.child_died == 0

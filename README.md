@@ -263,7 +263,7 @@ X-IsMobile: True
 
 ## Device detection functions
 
-These are the functions of the `fiftyonedegrees` module which find a device. They all return a string, and the properties are a comma separated list.
+These are the functions of the `fiftyonedegrees` module which find a device. They all return a string, and the properties are a comma separated list, such as `"IsMobile, PlatformName"`. Spaces and tabs around a name are not part of it, and any other character, such as a pipe, is. An empty name gives `N/A` in its place.
 
 | Function | Evidence it uses |
 | --- | --- |
