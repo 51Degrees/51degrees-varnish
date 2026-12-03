@@ -22,12 +22,13 @@
 
 varnishtest "set_resp_headers sets nothing where there is no response to the client"
 
-# On the backend side and in vcl_init there is no response to the client, so
-# set_resp_headers logs a VCL_Error record and the request carries on. In
-# vcl_synth it sets the headers. Allowing unmatched results gives the SetHeader
-# properties values even when there is no evidence, as on the backend side.
+# Only vcl_deliver and vcl_synth have a response to the client. In the other
+# client methods, the backend methods and vcl_init, set_resp_headers sets
+# nothing and logs a VCL_Error record, or writes to standard error in vcl_init
+# where there is no log, and the request carries on. In vcl_synth it sets the
+# headers.
 
-server s1 -repeat 3 {
+server s1 {
 	rxreq
 	txresp -hdr "Accept-CH: from-backend"
 } -start
@@ -43,7 +44,11 @@ ${vcache} v1 -vcl+backend {
 		if (req.url == "/synth") {
 			return (synth(200));
 		}
+		fiftyonedegrees.set_resp_headers();
 		return (pass);
+	}
+	sub vcl_pass {
+		fiftyonedegrees.set_resp_headers();
 	}
 	sub vcl_backend_response {
 		fiftyonedegrees.set_resp_headers();
@@ -53,11 +58,20 @@ ${vcache} v1 -vcl+backend {
 	}
 } -start
 
-logexpect l1 -v v1 -g raw {
-	expect * * VCL_Error "^vmod_fiftyonedegrees: set_resp_headers sets the headers of the response to the client, so it can only be called in vcl_deliver or vcl_synth$"
+# Each record follows the call of the method it was logged in.
+logexpect l1 -v v1 -g vxid -q "ReqURL eq '/'" {
+	expect * * VCL_call "^RECV$"
+	expect 0 = VCL_Error "^vmod_fiftyonedegrees: set_resp_headers sets the headers of the response to the client, so it can only be called in vcl_deliver or vcl_synth$"
+	expect * = VCL_call "^PASS$"
+	expect 0 = VCL_Error "^vmod_fiftyonedegrees: set_resp_headers sets the headers of the response to the client, so it can only be called in vcl_deliver or vcl_synth$"
 } -start
 
-client c1 -repeat 3 {
+logexpect l2 -v v1 -g vxid -q "BereqURL eq '/'" {
+	expect * * VCL_call "^BACKEND_RESPONSE$"
+	expect 0 = VCL_Error "^vmod_fiftyonedegrees: set_resp_headers sets the headers of the response to the client, so it can only be called in vcl_deliver or vcl_synth$"
+} -start
+
+client c1 {
 	txreq -url "/" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
 	rxresp
 	expect resp.status == 200
@@ -72,5 +86,6 @@ client c2 {
 } -run
 
 logexpect l1 -wait
+logexpect l2 -wait
 
 ${vcache} v1 -expect MGT.child_panic == 0
