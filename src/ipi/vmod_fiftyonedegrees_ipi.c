@@ -541,7 +541,9 @@ static unsigned escapeValue(char *p, unsigned length, unsigned u)
 
 /**
  * Gets the results for an address. A problem with the address is not a problem
- * with the request, so it gives no results rather than a failure.
+ * with the request, so it gives no results rather than a failure. A value that
+ * is not one address is not an error either, as the IP Intelligence
+ * specification says, so it is not logged.
  * @param ctx the context
  * @param state the state of the module for the VCL
  * @param ip the address, or NULL if there is none
@@ -556,7 +558,6 @@ static ResultsIpi *getResults(
 	EXCEPTION_CREATE;
 
 	if (ip == NULL || *ip == '\0') {
-		logProblem(ctx, "No IP address to look up", "using " VMODIPI_NOT_AVAILABLE);
 		return NULL;
 	}
 	results = ResultsIpiCreate(&state->manager);
@@ -566,7 +567,9 @@ static ResultsIpi *getResults(
 	}
 	ResultsIpiFromIpAddressString(results, ip, strlen(ip), exception);
 	if (EXCEPTION_FAILED) {
-		logException(ctx, "Could not look up the IP address", exception);
+		if (EXCEPTION_CHECK(INCORRECT_IP_ADDRESS_FORMAT) == false) {
+			logException(ctx, "Could not look up the IP address", exception);
+		}
 		ResultsIpiFree(results);
 		return NULL;
 	}
