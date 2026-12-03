@@ -218,6 +218,16 @@ sub vcl_deliver {
 }
 ```
 
+Each header ``set_resp_headers`` sets is one line, built as the
+[Set Headers element](https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/set-headers-element.md)
+of the Pipeline specification describes. The value starts with any values the
+response already has for the header, in their order. The values the data file
+gives for the header follow, split at their commas, with each part added once
+and without the spaces or tabs around it. A value of ``Unknown`` adds nothing,
+and when nothing is added the response keeps the header as it was. So for
+Chrome, a response with ``Accept-CH: existing`` gets
+``Accept-CH: existing,Sec-CH-UA,Sec-CH-UA-Full-Version-List,...``.
+
 ##### Output format
 
 The value of the header is set to a comma separated list of values (comma delimited is the default behavior, but the delimiter can be set explicitly with ``set_delimiter``), these are in the same order the properties are listed in the config file. So setting a header with the line:
