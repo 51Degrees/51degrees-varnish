@@ -1,0 +1,108 @@
+#
+# This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+# Copyright 2020 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
+# Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+#
+# This Original Work is licensed under the European Union Public Licence (EUPL)
+# v.1.2 and is subject to its terms as set out below.
+#
+# If a copy of the EUPL was not distributed with this file, You can obtain
+# one at https://opensource.org/licenses/EUPL-1.2.
+#
+# The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+# amended by the European Commission) shall be deemed incompatible for
+# the purposes of the Work and the provisions of the compatibility
+# clause in Article 5 of the EUPL shall not apply.
+#
+# If using the Work as, or as part of, a network application, by
+# including the attribution notice(s) required under Article 5 of the EUPL
+# in the end user terms of the application under an appropriate heading,
+# such notice(s) shall fulfill the requirements of that article.
+#
+
+varnishtest "set_resp_headers leaves the header as it was when the workspace has no room for it"
+
+# set_resp_headers builds each header in the space left in the workspace. When
+# the header does not fit, the response keeps the header as it was and the
+# request carries on. The backend sends two lines of the header, 150
+# characters each, and vcl_deliver leaves less space than the header needs at
+# each step of building it. With room enough the header is set in full.
+
+server s1 -repeat 6 {
+	rxreq
+	txresp -hdr "Accept-CH: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" -hdr "Accept-CH: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+} -start
+
+${vcache} v1 -vcl+backend {
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	import vtc;
+	sub vcl_init {
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_recv {
+		return (pass);
+	}
+	sub vcl_deliver {
+		# What a step of building the header has no room for is freed again
+		# before delivery, so what Varnish itself takes from the workspace
+		# after vcl_deliver, which differs between versions, has room.
+		vtc.workspace_snapshot(client);
+		if (req.url == "/no-header") {
+			unset resp.http.Accept-CH;
+		}
+		# Each URL leaves too little room for one step of building the
+		# header. /name has no room for the name, /existing for the values
+		# the response has, /comma for the comma before the first value
+		# from the data file, and /value for that value.
+		elsif (req.url == "/name") {
+			vtc.workspace_alloc(client, -8);
+		}
+		elsif (req.url == "/existing") {
+			vtc.workspace_alloc(client, -64);
+		}
+		elsif (req.url == "/comma") {
+			vtc.workspace_alloc(client, -312);
+		}
+		elsif (req.url == "/value") {
+			vtc.workspace_alloc(client, -320);
+		}
+		fiftyonedegrees.set_resp_headers();
+		if (req.url != "/no-header" && req.url != "/") {
+			vtc.workspace_reset(client);
+		}
+	}
+} -start
+
+client c1 {
+	txreq -url "/no-header" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.accept-ch ~ "^Sec-CH-UA,"
+
+	txreq -url "/name" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.accept-ch == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+	txreq -url "/existing" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.accept-ch == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+	txreq -url "/comma" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.accept-ch == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+	txreq -url "/value" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.accept-ch == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+	txreq -url "/" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.accept-ch ~ "^a{150},b{150},Sec-CH-UA,"
+} -run
+
+${vcache} v1 -expect MGT.child_panic == 0

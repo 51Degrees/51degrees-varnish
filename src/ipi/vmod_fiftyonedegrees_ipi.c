@@ -48,6 +48,12 @@
 #define VMODIPI_VALUE_SEPARATOR "|"
 /** Start of every message from this module. */
 #define VMODIPI_LOG_PREFIX "vmod_fiftyonedegrees_ipi: "
+/**
+ * Configuration used when no profile is set, or "DEFAULT" is. It holds in
+ * memory only what the named properties read, so a lookup of them reads
+ * nothing from the file.
+ */
+#define VMODIPI_DEFAULT_CONFIG IpiHighPerformanceConfig
 
 /**
  * State of the module for one VCL. Each VCL loads its own data set, so one
@@ -93,6 +99,7 @@ int VMODFOD_EVENT(init_function)(
 	struct vmod_priv *priv,
 	enum vcl_event_e e)
 {
+	(void)ctx;
 	vmodipi_state *state;
 	if (e == VCL_EVENT_LOAD) {
 		state = (vmodipi_state *)calloc(1, sizeof(vmodipi_state));
@@ -253,7 +260,7 @@ static void initConfig(const struct vrt_ctx *ctx, vmodipi_state *state)
 {
 	const char *profile = state->performanceProfile;
 	if (profile == NULL || strcmp(profile, "DEFAULT") == 0) {
-		state->config = IpiDefaultConfig;
+		state->config = VMODIPI_DEFAULT_CONFIG;
 	}
 	else if (strcmp(profile, "IN_MEMORY") == 0) {
 		state->config = IpiInMemoryConfig;
@@ -269,7 +276,7 @@ static void initConfig(const struct vrt_ctx *ctx, vmodipi_state *state)
 	}
 	else {
 		logProblem(ctx, "Unrecognised performance profile, using DEFAULT", profile);
-		state->config = IpiDefaultConfig;
+		state->config = VMODIPI_DEFAULT_CONFIG;
 	}
 
 	if (state->maxConcurrency > 0) {
@@ -534,7 +541,9 @@ static unsigned escapeValue(char *p, unsigned length, unsigned u)
 
 /**
  * Gets the results for an address. A problem with the address is not a problem
- * with the request, so it gives no results rather than a failure.
+ * with the request, so it gives no results rather than a failure. A value that
+ * is not one address is not an error either, as the IP Intelligence
+ * specification says, so it is not logged.
  * @param ctx the context
  * @param state the state of the module for the VCL
  * @param ip the address, or NULL if there is none
@@ -549,7 +558,6 @@ static ResultsIpi *getResults(
 	EXCEPTION_CREATE;
 
 	if (ip == NULL || *ip == '\0') {
-		logProblem(ctx, "No IP address to look up", "using " VMODIPI_NOT_AVAILABLE);
 		return NULL;
 	}
 	results = ResultsIpiCreate(&state->manager);
@@ -559,7 +567,9 @@ static ResultsIpi *getResults(
 	}
 	ResultsIpiFromIpAddressString(results, ip, strlen(ip), exception);
 	if (EXCEPTION_FAILED) {
-		logException(ctx, "Could not look up the IP address", exception);
+		if (EXCEPTION_CHECK(INCORRECT_IP_ADDRESS_FORMAT) == false) {
+			logException(ctx, "Could not look up the IP address", exception);
+		}
 		ResultsIpiFree(results);
 		return NULL;
 	}

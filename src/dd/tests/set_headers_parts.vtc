@@ -1,0 +1,97 @@
+#
+# This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+# Copyright 2020 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
+# Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+#
+# This Original Work is licensed under the European Union Public Licence (EUPL)
+# v.1.2 and is subject to its terms as set out below.
+#
+# If a copy of the EUPL was not distributed with this file, You can obtain
+# one at https://opensource.org/licenses/EUPL-1.2.
+#
+# The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+# amended by the European Commission) shall be deemed incompatible for
+# the purposes of the Work and the provisions of the compatibility
+# clause in Article 5 of the EUPL shall not apply.
+#
+# If using the Work as, or as part of, a network application, by
+# including the attribution notice(s) required under Article 5 of the EUPL
+# in the end user terms of the application under an appropriate heading,
+# such notice(s) shall fulfill the requirements of that article.
+#
+
+varnishtest "set_resp_headers adds each part once, after the values the response has"
+
+# As the Set Headers element of the Pipeline specification says, the value of
+# each SetHeader property is split at its commas and each part is added once,
+# and a property whose value is Unknown adds nothing. The values the response
+# already has for the header come first, from every line of the header and
+# leaving out empty ones. The backend sends two lines of the header, which
+# vcl_deliver keeps, replaces or removes.
+
+server s1 -repeat 6 {
+	rxreq
+	txresp -hdr "Accept-CH: backend-a" -hdr "Accept-CH: backend-b"
+} -start
+
+${vcache} v1 -vcl+backend {
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_recv {
+		return (pass);
+	}
+	sub vcl_deliver {
+		if (req.url == "/") {
+			unset resp.http.Accept-CH;
+		}
+		elsif (req.url == "/existing") {
+			set resp.http.Accept-CH = "existing";
+		}
+		elsif (req.url == "/empty") {
+			set resp.http.Accept-CH = "";
+		}
+		fiftyonedegrees.set_resp_headers();
+		if (resp.http.Accept-CH ~ "(^|,)([^,]+)(?=,|$).*,\2(?=,|$)") {
+			set resp.http.x-repeated-part = "true";
+		}
+		if (resp.http.Accept-CH ~ "^,|,,|,$|\s|\n") {
+			set resp.http.x-empty-part = "true";
+		}
+	}
+} -start
+
+client c1 {
+	txreq -url "/" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.http.accept-ch ~ "^Sec-CH-UA,"
+	expect resp.http.accept-ch ~ "Sec-CH-UA-Model"
+	expect resp.http.accept-ch ~ "Sec-CH-UA-Platform-Version"
+	expect resp.http.x-repeated-part == <undef>
+	expect resp.http.x-empty-part == <undef>
+
+	txreq -url "/existing" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.http.accept-ch ~ "^existing,Sec-CH-UA,"
+	expect resp.http.x-repeated-part == <undef>
+	expect resp.http.x-empty-part == <undef>
+
+	txreq -url "/empty" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.http.accept-ch ~ "^Sec-CH-UA,"
+	expect resp.http.x-empty-part == <undef>
+
+	txreq -url "/two" -hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+	rxresp
+	expect resp.http.accept-ch ~ "^backend-a,backend-b,Sec-CH-UA,"
+	expect resp.http.x-repeated-part == <undef>
+
+	txreq -url "/existing" -hdr "User-Agent: Mozilla/5.0 (Windows NT 6.3; WOW64; rv:41.0) Gecko/20100101 Firefox/41.0"
+	rxresp
+	expect resp.http.accept-ch == "existing"
+
+	txreq -url "/" -hdr "User-Agent: Mozilla/5.0 (Windows NT 6.3; WOW64; rv:41.0) Gecko/20100101 Firefox/41.0"
+	rxresp
+	expect resp.http.accept-ch == <undef>
+} -run
