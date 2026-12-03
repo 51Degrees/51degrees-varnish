@@ -1072,6 +1072,49 @@ static int findPropertyNames(char *names, char **array)
 }
 
 /**
+ * Copies a list of properties to the start of reserved workspace, and points
+ * an array of names at the copy. The copy can be changed, unlike the list.
+ * The array follows the copy, aligned for a pointer as the workspace is.
+ * @param list the list, where NULL is a list of one empty name, which gives
+ * N/A as a name that is not a property does
+ * @param p the start of the reserved workspace
+ * @param u the length of the reserved workspace
+ * @param array set to the array of names
+ * @param count set to the number of names
+ * @return the length used by the copy and the array, or 0 if they do not fit
+ */
+static unsigned copyPropertyNames(
+	const char *list,
+	char *p,
+	unsigned u,
+	char ***array,
+	int *count)
+{
+	unsigned v;
+	bool notSet = list == NULL;
+	// A length of u or more means the copy and its null terminator do not
+	// fit.
+	v = snprintf(p, u, "%s", notSet ? "" : list);
+	if (v >= u) {
+		return 0;
+	}
+	// Skip over the null terminator.
+	v = PRNDUP(v + 1);
+	*count = notSet ? 1 : findPropertyNames(p, NULL);
+	if (v > u || (unsigned)*count > (u - v) / sizeof(char *)) {
+		return 0;
+	}
+	*array = (char **)(p + v);
+	if (notSet) {
+		(*array)[0] = p;
+	}
+	else {
+		findPropertyNames(p, *array);
+	}
+	return v + sizeof(char *) * *count;
+}
+
+/**
  * Method used to get the number of required properties
  * @param results
  * @return number of required properties
@@ -1412,7 +1455,7 @@ VCL_STRING vmod_match_single(
 
 	int propertiesCount;
 	char **propertiesArray;
-	char *propertiesString, *returnString;
+	char *returnString;
 
 	vmodfod_state *state = getStarted(ctx, priv);
 	if (state == NULL) {
@@ -1422,31 +1465,17 @@ VCL_STRING vmod_match_single(
 	// Reserve some workspace.
 	u = vmodfodReserve(ctx->ws, &p);
 
-	// Copy the properties string to the workspace memorys.
-	v += snprintf(p, u, "%s", propertyInputString);
-	if (v > u) {
+	v = copyPropertyNames(
+		propertyInputString,
+		p,
+		u,
+		&propertiesArray,
+		&propertiesCount);
+	if (v == 0) {
 		WS_Release(ctx->ws, 0);
 		return (NULL);
 	}
-	// Skip over the null terminator.
-	v++;
-
-	// This string is modifiable unlike propertyInputString, so
-	// findPropertyNames can end each name in place.
-	propertiesString = p;
-
-	// Count the names, then point an array at each of them. The array
-	// follows the string, aligned for a pointer as the workspace is.
-	propertiesCount = findPropertyNames(propertiesString, NULL);
-	v = PRNDUP(v);
-	propertiesArray = (char **)(p + v);
-	v += sizeof(char *) * propertiesCount;
-	if (v > u) {
-		WS_Release(ctx->ws, 0);
-		return (NULL);
-	}
-	findPropertyNames(propertiesString, propertiesArray);
-	// Move over the array memory.
+	// Move over the names.
 	returnString = p + v;
 
 	// Get a results instance to work on.
@@ -1935,7 +1964,7 @@ static VCL_STRING printMatch(
 	// printed respectively.
 	unsigned u, v = 0;
 
-	char *propertiesString, *returnString;
+	char *returnString;
 	int propertiesCount;
 	char **propertiesArray;
 
@@ -1953,33 +1982,18 @@ static VCL_STRING printMatch(
 	// Reserve some workspace.
 	u = vmodfodReserve(ctx->ws, &p);
 
-	// Copy the properties string to the workspace memory.
-	v += snprintf(p, u, "%s", propertyInputString);
-	if (v > u) {
+	v = copyPropertyNames(
+		propertyInputString,
+		p,
+		u,
+		&propertiesArray,
+		&propertiesCount);
+	if (v == 0) {
 		ResultsHashFree(results);
 		WS_Release(ctx->ws, 0);
 		return (NULL);
 	}
-	// Skip over the null terminator.
-	v++;
-
-	// This string is modifiable unlike propertyInputString, so
-	// findPropertyNames can end each name in place.
-	propertiesString = p;
-
-	// Count the names, then point an array at each of them. The array
-	// follows the string, aligned for a pointer as the workspace is.
-	propertiesCount = findPropertyNames(propertiesString, NULL);
-	v = PRNDUP(v);
-	propertiesArray = (char **)(p + v);
-	v += sizeof(char *) * propertiesCount;
-	if (v > u) {
-		ResultsHashFree(results);
-		WS_Release(ctx->ws, 0);
-		return (NULL);
-	}
-	findPropertyNames(propertiesString, propertiesArray);
-	// Move over the array memory.
+	// Move over the names.
 	returnString = p + v;
 
 	// Print the values to the workspace memory that has been reserved.

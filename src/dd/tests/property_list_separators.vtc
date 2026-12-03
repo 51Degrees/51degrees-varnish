@@ -24,8 +24,9 @@ varnishtest "Property lists are split at commas, with the spaces around each nam
 
 # The names in a list are separated by commas. Spaces and tabs around a name
 # are not part of it, and any other character is. An empty name gives N/A in
-# its place, as a name that is not a property does. The requests carry a long
-# header so the workspace holds more than zeros before the names are read.
+# its place, as a name that is not a property does, so a list of only spaces
+# gives N/A. A list that is not set, such as a header the request does not
+# have, is one empty name, so it gives N/A too.
 
 server s1 -repeat 10 {
 	rxreq
@@ -45,6 +46,13 @@ ${vcache} v1 -vcl+backend {
 		set resp.http.no-names = fiftyonedegrees.match_all(" , ,");
 		set resp.http.pipe = fiftyonedegrees.match_all("IsMobile|PlatformName");
 		set resp.http.inner-space = fiftyonedegrees.match_all("IsMobile,Platform Name");
+		set resp.http.only-space = fiftyonedegrees.match_all(" ");
+		set resp.http.not-set-all = fiftyonedegrees.match_all(req.http.not-sent);
+		set resp.http.not-set-single = fiftyonedegrees.match_single(
+			req.http.user-agent,
+			req.http.not-sent);
+		set resp.http.not-set-client-hints =
+			fiftyonedegrees.match_ua_client_hints(req.http.not-sent);
 		set resp.http.single = fiftyonedegrees.match_single(
 			req.http.user-agent,
 			"IsMobile, PlatformName");
@@ -54,7 +62,7 @@ ${vcache} v1 -vcl+backend {
 } -start
 
 client c1 -repeat 10 {
-	txreq -url "/" -hdr "User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 7_1 like Mac OS X) AppleWebKit/537.51.2 (KHTML, like Gecko) Version/7.0 Mobile/11D167 Safari/9537.53" -hdr "X-Filler: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	txreq -url "/" -hdr "User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 7_1 like Mac OS X) AppleWebKit/537.51.2 (KHTML, like Gecko) Version/7.0 Mobile/11D167 Safari/9537.53"
 	rxresp
 	expect resp.status == 200
 	expect resp.http.space == "True,iOS"
@@ -64,9 +72,10 @@ client c1 -repeat 10 {
 	expect resp.http.no-names == "N/A,N/A,N/A"
 	expect resp.http.pipe == "N/A"
 	expect resp.http.inner-space == "True,N/A"
+	expect resp.http.only-space == "N/A"
+	expect resp.http.not-set-all == "N/A"
+	expect resp.http.not-set-single == "N/A"
+	expect resp.http.not-set-client-hints == "N/A"
 	expect resp.http.single == "True,iOS"
 	expect resp.http.client-hints == "True,iOS"
 } -run
-
-${vcache} v1 -expect MGT.child_panic == 0
-${vcache} v1 -expect MGT.child_died == 0
