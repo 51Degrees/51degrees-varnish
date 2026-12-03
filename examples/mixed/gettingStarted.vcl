@@ -11,8 +11,13 @@ Intelligence data file, which has the property `RegisteredName`. From the
 repository folder,
 `sh cxx/data/get-data-files.sh 51Degrees-LiteV4.1.hash 51Degrees-LiteV41.ipi`
 downloads them to `cxx/data/device-detection/51Degrees-LiteV4.1.hash` and
-`cxx/data/ip-intelligence/51Degrees-LiteV41.ipi`. The paths to the data files
-need to be updated before running the example.
+`cxx/data/ip-intelligence/51Degrees-LiteV41.ipi`. After the build,
+`make examples-run`, typed in the build folder, writes this example to
+`examples-run` with the paths of the free data files filled in, and downloads
+them if they are missing, so it runs as it is. It passes each request to a web
+server at 127.0.0.1 port 80, and the output below is with one there. With none,
+the status line is `HTTP/1.1 503 Backend fetch failed`, and the headers the
+example sets are the same.
 
 The example also asks for HardwareVendor, HardwareName and DeviceType, and for
 Country, Latitude and Longitude, which only the Enterprise data files have. On
