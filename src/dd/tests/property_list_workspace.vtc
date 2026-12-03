@@ -1,0 +1,157 @@
+#
+# This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+# Copyright 2020 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
+# Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+#
+# This Original Work is licensed under the European Union Public Licence (EUPL)
+# v.1.2 and is subject to its terms as set out below.
+#
+# If a copy of the EUPL was not distributed with this file, You can obtain
+# one at https://opensource.org/licenses/EUPL-1.2.
+#
+# The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+# amended by the European Commission) shall be deemed incompatible for
+# the purposes of the Work and the provisions of the compatibility
+# clause in Article 5 of the EUPL shall not apply.
+#
+# If using the Work as, or as part of, a network application, by
+# including the attribution notice(s) required under Article 5 of the EUPL
+# in the end user terms of the application under an appropriate heading,
+# such notice(s) shall fulfill the requirements of that article.
+#
+
+varnishtest "Property lists give no value when they do not fit in the workspace"
+
+# Each function copies the list and an array of its names to the workspace
+# that is left. It gives no value when there is no workspace left, when the
+# copy does not fit, when the array does not fit, or when the value does not
+# fit after them, and gives values when all fit. Each check gives the
+# workspace back before setting its header.
+
+server s1 {
+	rxreq
+	txresp
+} -start
+
+${vcache} v1 -vcl+backend {
+	import vtc;
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_deliver {
+		# No workspace left.
+		vtc.workspace_snapshot(client);
+		vtc.workspace_alloc(client, -1);
+		if (fiftyonedegrees.match_all("")) {
+			vtc.workspace_reset(client);
+			set resp.http.none-all = "value";
+		} else {
+			vtc.workspace_reset(client);
+			set resp.http.none-all = "no value";
+		}
+		vtc.workspace_snapshot(client);
+		vtc.workspace_alloc(client, -1);
+		if (fiftyonedegrees.match_single(req.http.user-agent, "")) {
+			vtc.workspace_reset(client);
+			set resp.http.none-single = "value";
+		} else {
+			vtc.workspace_reset(client);
+			set resp.http.none-single = "no value";
+		}
+		vtc.workspace_snapshot(client);
+		vtc.workspace_alloc(client, -1);
+		if (fiftyonedegrees.match_ua_client_hints("")) {
+			vtc.workspace_reset(client);
+			set resp.http.none-client-hints = "value";
+		} else {
+			vtc.workspace_reset(client);
+			set resp.http.none-client-hints = "no value";
+		}
+
+		# 64 bytes left, which is less than the copy of the list.
+		vtc.workspace_snapshot(client);
+		vtc.workspace_alloc(client, -64);
+		if (fiftyonedegrees.match_all(
+			"IsMobile,PlatformName,PlatformVersion,BrowserName,BrowserVersion")) {
+			vtc.workspace_reset(client);
+			set resp.http.long-list = "value";
+		} else {
+			vtc.workspace_reset(client);
+			set resp.http.long-list = "no value";
+		}
+
+		# 64 bytes left, which holds the copy of the list but not an array
+		# of its 21 names.
+		vtc.workspace_snapshot(client);
+		vtc.workspace_alloc(client, -64);
+		if (fiftyonedegrees.match_all("IsMobile,,,,,,,,,,,,,,,,,,,,")) {
+			vtc.workspace_reset(client);
+			set resp.http.many-names = "value";
+		} else {
+			vtc.workspace_reset(client);
+			set resp.http.many-names = "no value";
+		}
+
+		# The same two checks through match_single.
+		vtc.workspace_snapshot(client);
+		vtc.workspace_alloc(client, -64);
+		if (fiftyonedegrees.match_single(
+			req.http.user-agent,
+			"IsMobile,PlatformName,PlatformVersion,BrowserName,BrowserVersion")) {
+			vtc.workspace_reset(client);
+			set resp.http.long-list-single = "value";
+		} else {
+			vtc.workspace_reset(client);
+			set resp.http.long-list-single = "no value";
+		}
+		vtc.workspace_snapshot(client);
+		vtc.workspace_alloc(client, -64);
+		if (fiftyonedegrees.match_single(
+			req.http.user-agent,
+			"IsMobile,,,,,,,,,,,,,,,,,,,,")) {
+			vtc.workspace_reset(client);
+			set resp.http.many-names-single = "value";
+		} else {
+			vtc.workspace_reset(client);
+			set resp.http.many-names-single = "no value";
+		}
+
+		# 8 bytes left, which holds an empty list but not the value after it.
+		vtc.workspace_snapshot(client);
+		vtc.workspace_alloc(client, -8);
+		if (fiftyonedegrees.match_all("")) {
+			vtc.workspace_reset(client);
+			set resp.http.empty-list = "value";
+		} else {
+			vtc.workspace_reset(client);
+			set resp.http.empty-list = "no value";
+		}
+
+		# 64 bytes left, which holds the copy, the array and the value.
+		vtc.workspace_snapshot(client);
+		vtc.workspace_alloc(client, -64);
+		if (fiftyonedegrees.match_all("IsMobile")) {
+			vtc.workspace_reset(client);
+			set resp.http.fits = "value";
+		} else {
+			vtc.workspace_reset(client);
+			set resp.http.fits = "no value";
+		}
+	}
+} -start
+
+client c1 {
+	txreq -url "/" -hdr "User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 7_1 like Mac OS X) AppleWebKit/537.51.2 (KHTML, like Gecko) Version/7.0 Mobile/11D167 Safari/9537.53"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.none-all == "no value"
+	expect resp.http.none-single == "no value"
+	expect resp.http.none-client-hints == "no value"
+	expect resp.http.long-list == "no value"
+	expect resp.http.many-names == "no value"
+	expect resp.http.long-list-single == "no value"
+	expect resp.http.many-names-single == "no value"
+	expect resp.http.empty-list == "no value"
+	expect resp.http.fits == "value"
+} -run

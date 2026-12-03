@@ -62,8 +62,9 @@ and `cxx/data/ip-intelligence`, where the default data file paths in
 mixed examples use the IP Intelligence Lite file instead of the ASN file, as
 `example_datafile_ipi` in `Makefile.am` says, because they show registration
 properties. `make check` downloads the three it uses by default when they are
-missing, and never a file named any other way. To run an example by hand,
-download them first.
+missing, and never a file named any other way, and so does
+`make examples-run`.
+To download them without building, run the script.
 
 ```
 sh cxx/data/get-data-files.sh 51Degrees-LiteV4.1.hash 51Degrees-IPIV4AsnIpiV41.ipi 51Degrees-LiteV41.ipi
@@ -101,15 +102,21 @@ the free data files, as CI's unit test job does.
 make check
 ```
 
-Then start Varnish in the background with the VCL from the curl example,
-which sets each value on a response header and needs no backend. The `sed`
-command points the VCL at the data files in your checkout, as
-`tests/examples/curl.vtc` does, and `varnishd` loads the modules from the
-build folders, as `ci/run-integration-tests.ps1` does.
+`make check` also writes each example to `examples-run`, with the paths of
+the data files in your checkout filled in, so it runs as it is.
+`make examples-run` writes them alone. They pass requests to a web server at
+127.0.0.1 port 80, or the one `_51DEGREES_EXAMPLE_HOST` and
+`_51DEGREES_EXAMPLE_PORT` name. With no web server there, the examples that
+pass requests on answer `503 Backend fetch failed`, with the same headers.
+
+Then start Varnish in the background with the curl example from
+`examples-run`, which sets each value on a response header and needs no
+backend. `varnishd` loads the modules from the build folders, as
+`ci/run-integration-tests.ps1` does. Any other example in `examples-run` starts
+the same way.
 
 ```
-sed "s#/app/cxx/#$PWD/cxx/#" examples/curl/default.vcl > /tmp/51d-default.vcl
-varnishd -n /tmp/51d-varnish -P /tmp/51d-varnish.pid -a 127.0.0.1:8080 -f /tmp/51d-default.vcl -p vmod_path=$PWD/src/dd/.libs:$PWD/src/ipi/.libs
+varnishd -n /tmp/51d-varnish -P /tmp/51d-varnish.pid -a 127.0.0.1:8080 -f $PWD/examples-run/curl/default.vcl -p vmod_path=$PWD/src/dd/.libs:$PWD/src/ipi/.libs
 ```
 
 Send the request that `examples/curl/README.md` gives.

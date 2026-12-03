@@ -32,10 +32,10 @@ ${vcache} v1 -vcl+backend {
 	sub vcl_deliver {
 		set resp.http.Accept-CH = "existing";
 		fiftyonedegrees.set_resp_headers();
-		# The combined header must be one line that ends with the existing
+		# The combined header must be one line that starts with the existing
 		# value.
 		if (resp.http.Accept-CH ~ "\n" ||
-			resp.http.Accept-CH !~ ", existing$") {
+			resp.http.Accept-CH !~ "^existing,") {
 			set resp.http.accept-ch-malformed = "true";
 		}
 	}

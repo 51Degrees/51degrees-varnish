@@ -20,7 +20,7 @@
 # such notice(s) shall fulfill the requirements of that article.
 #
 
-varnishtest "A missing or malformed address gives N/A and the request carries on"
+varnishtest "A missing or malformed address gives N/A, is not logged, and the request carries on"
 
 server s1 -repeat 20 {
 	rxreq
@@ -40,11 +40,14 @@ ${vcache} v1 -vcl+backend {
 		set resp.http.too-many = fiftyonedegrees_ipi.match("AsnName", "1.2.3.4.5");
 		set resp.http.list = fiftyonedegrees_ipi.match("AsnName", "212.58.224.22, 2.248.13.139");
 		set resp.http.port = fiftyonedegrees_ipi.match("AsnName", "212.58.224.22:80");
+		# A call with no properties is logged, so the first record logged is
+		# this one only if none of the addresses above were logged.
+		set resp.http.marker = fiftyonedegrees_ipi.match(req.http.not-sent);
 	}
 } -start
 
 logexpect l1 -v v1 -g raw -q "VCL_Error" {
-	expect * * VCL_Error "No IP address to look up"
+	expect 0 * VCL_Error "^vmod_fiftyonedegrees_ipi: match needs the names of the properties"
 } -start
 
 client c1 {

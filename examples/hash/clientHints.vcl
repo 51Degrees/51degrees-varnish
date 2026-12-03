@@ -7,7 +7,9 @@ This example is available in full on [GitHub](https://github.com/51Degrees/51deg
 
 @include{doc} example-require-datafile.txt 
 
-The path to the data need to be updated before running the example.
+After the build, `make examples-run`, typed in the build folder, writes this
+example to `examples-run` with the paths of the free data files filled in, and
+downloads them if they are missing, so it runs as it is.
 
 Access localhost:8080 from a browser which supports client-hints. the output will show first the
 device properties from the standard headers alone. By clicking the "Make second request" button,

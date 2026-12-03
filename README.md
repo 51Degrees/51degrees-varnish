@@ -220,6 +220,16 @@ sub vcl_deliver {
 }
 ```
 
+Each header ``set_resp_headers`` sets is one line, built as the
+[Set Headers element](https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/set-headers-element.md)
+of the Pipeline specification describes. The value starts with any values the
+response already has for the header, in their order. The values the data file
+gives for the header follow, split at their commas, with each part added once
+and without the spaces or tabs around it. A value of ``Unknown`` adds nothing,
+and when nothing is added the response keeps the header as it was. So for
+Chrome, a response with ``Accept-CH: existing`` gets
+``Accept-CH: existing,Sec-CH-UA,Sec-CH-UA-Full-Version-List,...``.
+
 ##### Output format
 
 The value of the header is set to a comma separated list of values (comma delimited is the default behavior, but the delimiter can be set explicitly with ``set_delimiter``), these are in the same order the properties are listed in the config file. So setting a header with the line:
@@ -240,13 +250,21 @@ giving three separate headers.
 
 ## Example
 
-Start Varnish using the example VCLs within the `51degrees-varnish/examples/hash` directory with (**NOTE**: The data file path used by the `start` API in the `vcl_init` block will need to be updated before proceed):
+After the build, in the build folder, write the examples with the paths of the free data files filled in. This downloads the data files if they are missing, and writes each example to `examples-run`, in place of what was there.
 
 ```
-$ varnishd -f /path/to/examples/hash/gettingStarted.vcl -a localhost:8080 -d
+$ make examples-run
+```
+
+Start Varnish with one of them, from the same folder, loading the modules from the build folders. With Vinyl Cache the command is `vinyld`.
+
+```
+$ varnishd -f $PWD/examples-run/hash/gettingStarted.vcl -a localhost:8080 -p vmod_path=$PWD/src/dd/.libs:$PWD/src/ipi/.libs -d
 ```
 
 Then, type `start` to launch the worker process.
+
+The examples pass requests to a web server at 127.0.0.1 port 80. To use another, name it when writing them, for example `make examples-run _51DEGREES_EXAMPLE_PORT=8000`, and `_51DEGREES_EXAMPLE_HOST` names the host. `make check` writes them again, with the default unless it is given the same names.
 
 In a Linux environment, the headers can be viewed with the command:
 
@@ -254,7 +272,7 @@ In a Linux environment, the headers can be viewed with the command:
 $ curl localhost:8080 -I -A "Mozilla/5.0 (iPhone; CPU iPhone OS 11_2 like Mac OS X) AppleWebKit/604.4.7 (KHTML, like Gecko) Mobile/15C114"
 ```
 
-which will give the following response:
+which, with a web server at 127.0.0.1 port 80, gives the following response:
 
 ```
 HTTP/1.1 200 OK
@@ -263,9 +281,11 @@ X-IsMobile: True
 ...
 ```
 
+With no web server there, the status line is `HTTP/1.1 503 Backend fetch failed`, and the headers the example sets are the same.
+
 ## Device detection functions
 
-These are the functions of the `fiftyonedegrees` module which find a device. They all return a string, and the properties are a comma separated list.
+These are the functions of the `fiftyonedegrees` module which find a device. They all return a string, and the properties are a comma separated list, such as `"IsMobile, PlatformName"`. Spaces and tabs around a name are not part of it, and any other character, such as a pipe, is. An empty name gives `N/A` in its place. A list that is not set, such as a header the request does not have, gives `N/A`.
 
 | Function | Evidence it uses |
 | --- | --- |
@@ -346,7 +366,7 @@ All the examples are in the `examples` folder. Device detection examples are in 
 | `mixed/gettingStarted.vcl` | Both modules for the same request |
 | `curl` | Sending evidence with cURL, with a Docker image |
 
-`make check` runs each of them, apart from the browser side of `hash/jsExample`. The integration tests (`ci/run-integration-tests.ps1`) check the browser side in Chrome and Firefox with the `ModuleJavaScript` tests of the shared browser test suite, [selenium-api-tests](https://github.com/51Degrees/selenium-api-tests), which they check out beside this repository. They give the suite the page's address in `_51DEGREES_EXAMPLE_URL`. That suite finds and starts the browsers and their drivers.
+`make examples-run` writes each of them to `examples-run` with the paths of the free data files filled in, so they run as they are, as the [Example](#example) section shows. `make check` runs each of them, apart from the browser side of `hash/jsExample`. The integration tests (`ci/run-integration-tests.ps1`) check the browser side in Chrome and Firefox with the `ModuleJavaScript` tests of the shared browser test suite, [selenium-api-tests](https://github.com/51Degrees/selenium-api-tests), which they check out beside this repository. They give the suite the page's address in `_51DEGREES_EXAMPLE_URL`. That suite finds and starts the browsers and their drivers.
 
 ## Tests
 
@@ -403,7 +423,7 @@ sub vcl_recv {
 | --- | --- |
 | `start(filePath)` | Loads the data file. If the file cannot be used the VCL does not load, and Varnish carries on with the VCL it had. |
 | `reload(filePath)` | Reloads the data, from the original file if no path is given. If that fails the data already loaded stays in use. |
-| `match(properties, ip)` | Returns the values of the comma separated properties for an IP address. |
+| `match(properties, ip)` | Returns the values of the comma separated properties for an IP address. Every character between the commas is part of a name, spaces included. |
 | `set_properties(properties)` | Before `start`, sets the properties to load. Loading only the ones needed reduces memory use and makes each match faster. With the default profile only what they read is held in memory. By default all of them are loaded. |
 | `set_delimiter(delimiter)` | Before `start`, sets what separates the values of different properties. By default this is a comma. |
 | `set_performance_profile(profile)` | Before `start`, sets how much of the data is held in memory, one of `DEFAULT`, `IN_MEMORY`, `HIGH_PERFORMANCE`, `LOW_MEMORY` or `BALANCED`. By default `DEFAULT` is used, which is `HIGH_PERFORMANCE`, as [Performance profile](#performance-profile) explains. |
@@ -437,7 +457,7 @@ Pass one address. The value is read only when all of it is one IPv4 or IPv6 addr
 
 Each value takes the form `"value":weight`, where the weight is a number between 0 and 1 showing the confidence in the value. A property with several values has them separated by a pipe. The double quotes are escaped with a backslash, so the string can be used as a header value, in the same way as the [NGINX module](https://github.com/51Degrees/51degrees-nginx). For example, `fiftyonedegrees_ipi.match("AsnName,Asn", "212.58.224.22")` returns `\"BBC\":1,\"AS2818\":1` with the ASN data file.
 
-`N/A` is returned in place of a value when the property was not loaded, the property has no value, or the address is missing or malformed. The reason is logged as a `VCL_Error` record, and the request carries on. If the values do not fit in the workspace, the result is not set.
+`N/A` is returned in place of a value when the property was not loaded, the property has no value, or there is no address to read. None of these is logged. An address that is missing, empty or not one address is not an error, as the specification says. A failure in the lookup itself, or in reading a value, is logged as a `VCL_Error` record. Either way the request carries on. If the values do not fit in the workspace, the result is not set.
 
 ## History
 
