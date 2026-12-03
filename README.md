@@ -207,7 +207,9 @@ sub vcl_deliver {
 
 To enable Client Hint matching, add the ``set_resp_headers`` to the ``vcl_deliver`` block. This adds the ``Accept-CH`` header to the response if
 it is supported by the browser. The Client Hint headers sent by the browser
-are then automatically used by the ``match_all`` method.
+are then automatically used by the ``match_all`` method. Only ``vcl_deliver`` and
+``vcl_synth`` have a response to the client, so elsewhere ``set_resp_headers``
+sets nothing and logs a ``VCL_Error`` record, and the request carries on.
 
 ```
 sub vcl_deliver {

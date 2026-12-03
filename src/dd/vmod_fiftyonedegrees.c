@@ -220,6 +220,23 @@ int VMODFOD_EVENT(init_function)(
 }
 
 /**
+ * Records a call the VCL cannot make where it made it, as a VCL_Error record
+ * in the log of the request, or on standard error where there is no log. The
+ * request carries on.
+ * @param ctx the context
+ * @param message what is wrong
+ */
+static void logVclError(const struct vrt_ctx *ctx, const char *message)
+{
+	if (ctx->vsl != NULL) {
+		VSLb(ctx->vsl, SLT_VCL_Error, "vmod_fiftyonedegrees: %s", message);
+	}
+	else {
+		fprintf(stderr, "vmod_fiftyonedegrees: %s\n", message);
+	}
+}
+
+/**
  * Gets the state whose data set the VCL uses. That is the VCL's own state
  * once start has loaded a data set. A VCL that has not called start uses
  * the state of the warm VCL that started most recently, so a labelled VCL
@@ -256,14 +273,7 @@ static vmodfod_state *getStarted(
 		pthread_mutex_unlock(&startedLock);
 	}
 	if (used == NULL) {
-		if (ctx->vsl != NULL) {
-			VSLb(ctx->vsl, SLT_VCL_Error,
-				"vmod_fiftyonedegrees: start has not loaded a data set");
-		}
-		else {
-			fprintf(stderr,
-				"vmod_fiftyonedegrees: start has not loaded a data set\n");
-		}
+		logVclError(ctx, "start has not loaded a data set");
 	}
 	return used;
 }
@@ -2333,15 +2343,23 @@ void vmod_set_resp_headers(const struct vrt_ctx *ctx, struct vmod_priv *priv)
 	// The length of memory reserved, and the length that has been
 	// printed respectively.
 	unsigned u, v = 0;
+	vmodfod_state *state;
 
-	vmodfod_state *state = getStarted(ctx, priv);
+	// Only vcl_deliver and vcl_synth have a response to send to the client.
+	if (ctx->http_resp == NULL) {
+		logVclError(ctx, "set_resp_headers sets the headers of the response "
+			"to the client, so it can only be called in vcl_deliver or "
+			"vcl_synth");
+		return;
+	}
+
+	state = getStarted(ctx, priv);
 	if (state == NULL) {
 		return;
 	}
 
 	// Reserve some workspace.
 	u = vmodfodReserve(ctx->ws, &p);
-
 
 	// Create exception
 	EXCEPTION_CREATE;
