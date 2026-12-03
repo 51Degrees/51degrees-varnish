@@ -435,7 +435,7 @@ Pass one address. The value is read only when all of it is one IPv4 or IPv6 addr
 
 Each value takes the form `"value":weight`, where the weight is a number between 0 and 1 showing the confidence in the value. A property with several values has them separated by a pipe. The double quotes are escaped with a backslash, so the string can be used as a header value, in the same way as the [NGINX module](https://github.com/51Degrees/51degrees-nginx). For example, `fiftyonedegrees_ipi.match("AsnName,Asn", "212.58.224.22")` returns `\"BBC\":1,\"AS2818\":1` with the ASN data file.
 
-`N/A` is returned in place of a value when the property was not loaded, the property has no value, or the address is missing or malformed. The reason is logged as a `VCL_Error` record, and the request carries on. If the values do not fit in the workspace, the result is not set.
+`N/A` is returned in place of a value when the property was not loaded, the property has no value, or there is no address to read. None of these is logged. An address that is missing, empty or not one address is not an error, as the specification says. A failure in the lookup itself, or in reading a value, is logged as a `VCL_Error` record. Either way the request carries on. If the values do not fit in the workspace, the result is not set.
 
 ## History
 
