@@ -68,10 +68,57 @@ data-files:
 	@if [ "$(example_datafile_ipi)" = "$(default_example_datafile_ipi)" ] && [ ! -f "$(example_datafile_ipi)" ]; then \
 		$(get_data_files) 51Degrees-LiteV41.ipi; fi
 
+# make examples-run writes each VCL example, and the page of the JavaScript
+# example, to examples-run in the build folder, with the paths of the data
+# files this build uses, so an example runs as it is. The examples pass
+# requests to 127.0.0.1 port 80, unless _51DEGREES_EXAMPLE_HOST or
+# _51DEGREES_EXAMPLE_PORT names another. The target is not named examples,
+# because EXTRA_DIST names that folder, and make dist would then run it. A data
+# file path holding a double quote cannot be written into a VCL string, so it
+# is not supported.
+example_run_dir = $(abs_top_builddir)/examples-run
+example_host = $(or $(_51DEGREES_EXAMPLE_HOST),127.0.0.1)
+example_port = $(or $(_51DEGREES_EXAMPLE_PORT),80)
+# A value in single quotes for the shell, whatever quotes it holds.
+shell_quote = '$(subst ','\'',$(1))'
+
+.PHONY: examples-run
+examples-run: data-files
+	@rm -rf "$(example_run_dir)"
+	@for file in $(call shell_quote,$(datafile)) $(call shell_quote,$(datafile_ipi)) \
+		$(call shell_quote,$(example_datafile_ipi)); do \
+		if [ ! -f "$$file" ]; then \
+			echo "The examples were not written, because $$file is missing." >&2; \
+			exit 1; \
+		fi; \
+	done
+	@escape() { printf '%s' "$$1" | sed 's/[#&\\]/\\&/g'; }; \
+	dd=$$(escape $(call shell_quote,$(datafile))); \
+	ipi=$$(escape $(call shell_quote,$(datafile_ipi))); \
+	ipiexample=$$(escape $(call shell_quote,$(example_datafile_ipi))); \
+	host=$$(escape $(call shell_quote,$(example_host))); \
+	port=$$(escape $(call shell_quote,$(example_port))); \
+	cd "$(abs_top_srcdir)/examples" && \
+	for example in $$(find . -name '*.vcl' -o -name '*.html'); do \
+		mkdir -p "$(example_run_dir)/$$(dirname "$$example")" && \
+		sed -e "s#/etc/varnish/51Degrees-LiteV4.1.hash#$$dd#" \
+			-e "s#/etc/varnish/51Degrees-IPIV4AsnIpiV41.ipi#$$ipi#" \
+			-e "s#/etc/varnish/51Degrees-LiteV41.ipi#$$ipiexample#" \
+			-e "s#/app/cxx/data/device-detection/51Degrees-LiteV4.1.hash#$$dd#" \
+			-e "s#/app/cxx/data/ip-intelligence/51Degrees-IPIV4AsnIpiV41.ipi#$$ipi#" \
+			-e "s#\\.host = \"127.0.0.1\"#.host = \"$$host\"#" \
+			-e "s#\\.port = \"80\"#.port = \"$$port\"#" \
+			"$$example" > "$(example_run_dir)/$$example" || exit 1; \
+	done
+	@echo "The examples, ready to run, are in $(example_run_dir)"
+
+clean-local:
+	rm -rf "$(example_run_dir)"
+
 EXAMPLE_TESTS = $(top_srcdir)/tests/examples/*.vtc
 .PHONY: $(EXAMPLE_TESTS)
 
-$(top_srcdir)/tests/examples/*.vtc: data-files
+$(top_srcdir)/tests/examples/*.vtc: data-files examples-run
 	@VARNISHTEST@ -Dvarnishd=@VARNISHD@ -Dvcache=@VCACHE@ -Dvmod_ipi_datafile=$(datafile_ipi) -Dvmod_ipi_example_datafile=$(example_datafile_ipi) -Dvmod_fod_datafile=$(datafile) -Dvmod_topbuild=$(abs_top_builddir) -Dvmod_topsrc=$(abs_top_srcdir) $@ \
 	|| EC=$$?; if [ "$$EC" != "77" ] ; then (exit $$EC) ; fi;
 

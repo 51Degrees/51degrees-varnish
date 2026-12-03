@@ -8,7 +8,9 @@ cookie, and /overrides then returns the width from the evidence.
 
 This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-varnish/blob/main/examples/hash/jsExample/javascript.vcl).
 
-The path to the data file needs to be updated before running the example.
+After the build, `make examples-run`, typed in the build folder, writes this
+example to `examples-run` with the paths of the free data files filled in, and
+downloads them if they are missing, so it runs as it is.
 
 Start Varnish listening on port 8888 with this file, then open index.html from this
 folder in a browser. It shows the width of the screen.

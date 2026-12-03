@@ -9,9 +9,11 @@ refreshed.
 This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-varnish/blob/main/examples/hash/responseHeaders/responseHeader.vcl).
 
 The free Lite data file has the SetHeader properties the Accept-CH header needs.
-It does not have HardwareVendor, HardwareName and DeviceType, which the page then
-shows as N/A, with a link to ask for a copy of the Enterprise data file. The path
-to the data file needs to be updated before running the example.
+It does not have HardwareVendor, HardwareName and DeviceType, which the page
+then shows as N/A, with a link to ask for a copy of the Enterprise data file.
+After the build, `make examples-run`, typed in the build folder, writes this
+example to `examples-run` with the paths of the free data files filled in, and
+downloads them if they are missing, so it runs as it is.
 
 Open http://localhost:8080 in a browser, and refresh the page.
 */

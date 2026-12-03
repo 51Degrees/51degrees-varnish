@@ -11,9 +11,14 @@ ASN data file has `AsnName` and `Asn` instead. The example also asks for
 `Country`, `Latitude` and `Longitude`, which only the Enterprise data file has.
 On a free data file each reads N/A, and the x-enterprise header says where to
 ask for a copy of the Enterprise data file. From the repository folder,
-`sh cxx/data/get-data-files.sh 51Degrees-LiteV41.ipi` downloads the Lite file
-to `cxx/data/ip-intelligence/51Degrees-LiteV41.ipi`. The path to the data file
-needs to be updated before running the example.
+`sh cxx/data/get-data-files.sh 51Degrees-LiteV41.ipi` downloads the Lite file to
+`cxx/data/ip-intelligence/51Degrees-LiteV41.ipi`. After the build,
+`make examples-run`, typed in the build folder, writes this example to
+`examples-run` with the paths of the free data files filled in, and downloads
+them if they are missing, so it runs as it is. It passes each request to a web
+server at 127.0.0.1 port 80, and the output below is with one there. With none,
+the status line is `HTTP/1.1 503 Backend fetch failed`, and the headers the
+example sets are the same.
 
 On a local machine the address of the client is a loopback address, which has no
 useful IP Intelligence, so the second match reads an address from a request

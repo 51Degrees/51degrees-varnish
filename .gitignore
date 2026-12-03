@@ -39,3 +39,4 @@ test-results
 package-build
 *.tar.gz
 tests/performance/build
+examples-run

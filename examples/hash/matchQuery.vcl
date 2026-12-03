@@ -8,7 +8,12 @@ header, and a query argument or cookie named after a property with the prefix
 
 This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-varnish/blob/main/examples/hash/matchQuery.vcl).
 
-The path to the data file needs to be updated before running the example.
+After the build, `make examples-run`, typed in the build folder, writes this
+example to `examples-run` with the paths of the free data files filled in, and
+downloads them if they are missing, so it runs as it is. It passes each request
+to a web server at 127.0.0.1 port 80, and the output below is with one there.
+With none, the status line is `HTTP/1.1 503 Backend fetch failed`, and the
+headers the example sets are the same.
 
 In a Linux environment, the following command sends a desktop User-Agent in the
 header, and a mobile one in the query string:
