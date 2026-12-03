@@ -25,9 +25,9 @@ varnishtest "set_resp_headers adds each part once, after the values the response
 # As the Set Headers element of the Pipeline specification says, the value of
 # each SetHeader property is split at its commas and each part is added once,
 # and a property whose value is Unknown adds nothing. The values the response
-# already has for the header come first, as in the nginx module, from every
-# line of the header and leaving out empty ones. The backend sends two lines of
-# the header, which vcl_deliver keeps, replaces or removes.
+# already has for the header come first, from every line of the header and
+# leaving out empty ones. The backend sends two lines of the header, which
+# vcl_deliver keeps, replaces or removes.
 
 server s1 -repeat 6 {
 	rxreq

@@ -196,7 +196,10 @@ VOID set_resp_headers()
 
 Description
 	Set the response headers which are supported by the requesting browser. For example,
-	client-hint headers on newer versions of Chrome.
+	client-hint headers on newer versions of Chrome. Call it in vcl_deliver or
+	vcl_synth, which have a response to the client. Elsewhere it sets nothing
+	and logs a VCL_Error record, or in vcl_init, where there is no log, writes
+	the message to standard error.
 Example
 	::
 
