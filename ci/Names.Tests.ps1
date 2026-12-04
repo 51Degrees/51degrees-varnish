@@ -10,6 +10,11 @@ BeforeAll {
     # requires.
     $script:ToolNames = @('PATH')
 
+    # Names another tool defines, which a workflow's env blocks set for it.
+    # gh reads its token from GH_TOKEN, and common-ci's fetch-assets action
+    # decrypts the paid data files with CACHE_ENCRYPTION_KEY.
+    $script:WorkflowToolNames = @('GH_TOKEN', 'CACHE_ENCRYPTION_KEY')
+
     # The names earlier releases read for make check's data files, each with
     # the name that replaced it. make check still reads them, after the new
     # name, and warns with the new name.
@@ -222,7 +227,7 @@ Describe 'Names read and set' {
         $documented | ForEach-Object { $_ | Should -BeIn $names }
     }
 
-    It 'sets only _51DEGREES_ names in the env blocks of <_.Name>' -ForEach @(
+    It 'sets only _51DEGREES_ and tool names in the env blocks of <_.Name>' -ForEach @(
         Get-ChildItem "$PSScriptRoot/../.github/workflows" -Filter *.yml
     ) {
         # The keys one level under each env: line.
@@ -243,6 +248,7 @@ Describe 'Names read and set' {
                 }
             }
         }
-        $names | ForEach-Object { $_ | Should -Match $script:Ours }
+        $names | Where-Object { $_ -cnotin $script:WorkflowToolNames } |
+            ForEach-Object { $_ | Should -Match $script:Ours }
     }
 }
