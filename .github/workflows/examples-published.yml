@@ -1,7 +1,7 @@
 name: Examples against the published package
 
-# Downloads the tarball attached to the latest GitHub release, builds it as
-# the README tells a customer to, and runs the examples and their tests
+# Downloads the tarball attached to the latest GitHub release, builds it with
+# configure, make and make install, and runs the examples and their tests
 # against it, so a release that does not work for a customer who downloads it
 # is found. Nothing from this checkout is built, as only the CI scripts are
 # used. ci/test-examples-against-published.ps1 says what it checks.
