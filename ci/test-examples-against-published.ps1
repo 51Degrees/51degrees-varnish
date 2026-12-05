@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Builds a release tarball as the README tells a customer to, and runs the
+Builds a release tarball with configure, make and make install, and runs the
 examples and their tests against it.
 
 .DESCRIPTION
@@ -171,7 +171,7 @@ $examplesPassed = @($exampleTests | Where-Object {
     $runs.free.Results[$_] -eq 'passed' -or $runs.paid.Results[$_] -eq 'passed' }).Count
 Write-Host "Example tests: $examplesPassed of $($exampleTests.Count) passed on at least one set of data files"
 
-# The release build, installed as the README says, and each example started
+# The release build, installed with make install, and each example started
 # with the modules from where they were installed.
 Write-Host "`nBuilding and installing the release version"
 $install = New-Build 'install'

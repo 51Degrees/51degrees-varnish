@@ -210,10 +210,12 @@ Describe 'Names read and set' {
         $text | Should -Not -Match 'WEBDRIVER'
     }
 
-    It 'names the secrets CI needs with _51DEGREES_ in ci/README.md' {
+    It 'names the secrets CI needs with _51DEGREES_ in ci/README.md, apart from shared tool secrets' {
         $names = @(Get-Names 'ci/README.md' '^\* `([^`]+)` - ')
         $names | Should -Not -BeNullOrEmpty
-        $names | ForEach-Object { $_ | Should -Match $script:Ours }
+        # Apart from a secret a shared workflow tool reads by its own name.
+        $names | Where-Object { $_ -cnotin $script:WorkflowToolNames } |
+            ForEach-Object { $_ | Should -Match $script:Ours }
     }
 
     It 'gives the Docker example only _51DEGREES_ build arguments' {
