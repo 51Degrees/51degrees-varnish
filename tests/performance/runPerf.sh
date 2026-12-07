@@ -12,9 +12,13 @@
 #
 # _51DEGREES_DD_PATH names the device detection data file and
 # _51DEGREES_IPI_PATH the IP Intelligence one. _51DEGREES_EVIDENCE_YAML names
-# the evidence records file for device detection. Each is the free file in
-# cxx/data when it is not set. IP Intelligence sends the addresses of
-# cxx/data/ip-intelligence/evidence.yml.
+# the evidence records file for device detection. When one is not set, the
+# test uses the licensed data files in cxx/data, TAC-HashV41.hash for device
+# detection and 51Degrees-EnterpriseIpiV41.ipi for IP Intelligence, and the
+# free evidence file. The run fails when the data file is missing, rather
+# than measuring another in its place. It prints the file's full path, and
+# its tier and publish date as read from the data set Varnish loaded. IP
+# Intelligence sends the addresses of cxx/data/ip-intelligence/evidence.yml.
 #
 # The names earlier releases read still work, with a warning, after the
 # argument or name that replaced each: ENGINE and BUILD_PATH, which give the
@@ -63,8 +67,19 @@ WORK="$PWD/varnish-work"
 
 rm -f results.json
 
+# Stops the run when the data file is missing, so that no other file is
+# measured in its place, and prints its full path.
+check_data_file() {
+	if [ ! -s "$1" ]; then
+		echo "The data file $1 is missing or empty"
+		exit 1
+	fi
+	echo "Data file: $(realpath "$1")"
+}
+
 if [ "$engine" == "ipi" ]; then
-	FILE=${_51DEGREES_IPI_PATH:-${DATA_FILE:-$DATA/ip-intelligence/51Degrees-IPIV4AsnIpiV41.ipi}}
+	FILE=${_51DEGREES_IPI_PATH:-${DATA_FILE:-$DATA/ip-intelligence/51Degrees-EnterpriseIpiV41.ipi}}
+	check_data_file "$FILE"
 	if [ -n "${EVIDENCE:-}" ]; then
 		echo "Warning: EVIDENCE is not read for ipi, which sends the" \
 			"addresses of cxx/data/ip-intelligence/evidence.yml." >&2
@@ -80,14 +95,17 @@ if [ "$engine" == "ipi" ]; then
 	INIT='fiftyonedegrees_ipi.set_performance_profile("IN_MEMORY");
 	fiftyonedegrees_ipi.start("'"$FILE"'");'
 	LOOKUP='set req.http.x-result = fiftyonedegrees_ipi.match("AsnName", req.http.user-agent);'
+	VMOD=fiftyonedegrees_ipi
 else
-	FILE=${_51DEGREES_DD_PATH:-${DATA_FILE:-$DATA/device-detection/51Degrees-LiteV4.1.hash}}
+	FILE=${_51DEGREES_DD_PATH:-${DATA_FILE:-$DATA/device-detection/TAC-HashV41.hash}}
+	check_data_file "$FILE"
 	SOURCE=(-E "${_51DEGREES_EVIDENCE_YAML:-${EVIDENCE:-$DATA/device-detection/20000 Evidence Records.yml}}")
 	IMPORT="import fiftyonedegrees;"
 	INIT='fiftyonedegrees.set_performance_profile("IN_MEMORY");
 	fiftyonedegrees.set_properties("IsMobile");
 	fiftyonedegrees.start("'"$FILE"'");'
 	LOOKUP='set req.http.x-result = fiftyonedegrees.match_all("IsMobile");'
+	VMOD=fiftyonedegrees
 fi
 if [ ! -s "${SOURCE[1]}" ]; then
 	echo "The evidence file ${SOURCE[1]} is missing or empty"
@@ -102,8 +120,17 @@ sub vcl_init {
 	$INIT
 }
 sub vcl_recv {
+	if (req.url == "/data-file") {
+		return (synth(200, "data-file"));
+	}
 	$LOOKUP
 	return (synth(200));
+}
+sub vcl_synth {
+	if (resp.reason == "data-file") {
+		set resp.http.x-data-file = $VMOD.get_dataset_name() +
+			", published " + $VMOD.get_dataset_published_date();
+	}
 }
 EOF
 
@@ -124,6 +151,17 @@ until [ "$(curl -o /dev/null -s -w '%{http_code}' "http://$HOST/")" == "200" ]; 
 	fi
 	sleep 1
 done
+
+# The tier of the data file Varnish loaded, read from the data set. A run
+# that cannot say which file it measured gives no results.
+TIER=$(curl -s --max-time 10 -o /dev/null -D - "http://$HOST/data-file" |
+	sed -n 's/^x-data-file: //Ip' | tr -d '\r')
+if [ -z "$TIER" ]; then
+	echo "Varnish did not give the tier of its data file"
+	kill "$VARNISH_PID"
+	exit 1
+fi
+echo "Data file tier: $TIER"
 
 "$AB" "${SOURCE[@]}" -q -c "$WORKERS" -n "$PASSES" "http://$HOST/" > process.out
 

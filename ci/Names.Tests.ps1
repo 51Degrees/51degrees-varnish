@@ -167,7 +167,7 @@ Describe 'Names read and set' {
             $text | Should -Match ('\$\{' + $name + ':-')
         }
         # ENGINE with no arguments passes the argument check and warns. The
-        # run then stops at the missing evidence file, before starting Varnish.
+        # run then stops at the missing data file, before starting Varnish.
         $output = bash -c "cd '$TestDrive' && ENGINE=ipi BUILD_PATH='$TestDrive' '$script'" 2>&1 |
             Out-String
         $output | Should -Match 'Warning: ENGINE BUILD_PATH from an earlier release'

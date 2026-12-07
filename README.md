@@ -388,7 +388,7 @@ The tests read these names from the environment, and `make check` also takes the
 | `_51DEGREES_IPI_PATH` | The path of the IP Intelligence data file, for `make check` and the performance test. |
 | `_51DEGREES_EVIDENCE_YAML` | The path of the YAML evidence file whose records the Device Detection performance test sends. |
 
-With a name not set, `make check` uses the file `configure` was given, and the performance test the free file in `cxx/data`. CI needs the secrets that [ci/README.md](ci/README.md) lists.
+With a name not set, `make check` uses the file `configure` was given. The performance test then uses the licensed data files in `cxx/data`, `device-detection/TAC-HashV41.hash` for Device Detection and `ip-intelligence/51Degrees-EnterpriseIpiV41.ipi` for IP Intelligence, with the free evidence file. It fails when its data file is missing, and prints the file's path and the tier of the data set it loaded. CI needs the secrets that [ci/README.md](ci/README.md) lists.
 
 `make check` still reads `51DEGREES_DD_PATH` and `51DEGREES_IPI_PATH`, the names earlier releases used, and warns with the name to use instead. Where both are set, the `_51DEGREES_` name is used. The earlier names will be removed in a future release.
 
