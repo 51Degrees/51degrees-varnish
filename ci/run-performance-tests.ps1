@@ -14,10 +14,12 @@ $common = $PWD
 $modules = (Test-Path "$repo/package-build") ? "$repo/package-build" : $repo
 
 # Configurations named _IPI measure IP Intelligence, and the others device
-# detection, so each has its own graph. IP Intelligence runs on the ASN file
-# in cxx/data, which runPerf.sh uses when no file is named.
+# detection, so each has its own graph. Both measure the Enterprise data
+# files, the TAC file for device detection and the Enterprise IP Intelligence
+# file, which ci/fetch-assets.ps1 fetches.
 if ($Name -like '*_IPI') {
     $engine = "ipi"
+    $env:_51DEGREES_IPI_PATH = "$assets/51Degrees-EnterpriseIpiV41.ipi"
 } else {
     $engine = "hash"
     $env:_51DEGREES_DD_PATH = "$assets/TAC-HashV41.hash"
