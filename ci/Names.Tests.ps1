@@ -167,11 +167,22 @@ Describe 'Names read and set' {
             $text | Should -Match ('\$\{' + $name + ':-')
         }
         # ENGINE with no arguments passes the argument check and warns. The
-        # run then stops at the missing evidence file, before starting Varnish.
+        # run then stops at the missing data file, before starting Varnish.
         $output = bash -c "cd '$TestDrive' && ENGINE=ipi BUILD_PATH='$TestDrive' '$script'" 2>&1 |
             Out-String
         $output | Should -Match 'Warning: ENGINE BUILD_PATH from an earlier release'
         $output | Should -Not -Match 'Usage:'
+    }
+
+    It 'stops the performance test when the data file is empty' -Skip:(!$IsLinux) {
+        # An empty file under the licensed name is never measured. The run
+        # stops before starting Varnish.
+        $script = "$script:Repo/tests/performance/runPerf.sh"
+        $empty = New-Item -ItemType File -Path (Join-Path $TestDrive 'TAC-HashV41.hash') -Force
+        $output = bash -c "cd '$TestDrive' && _51DEGREES_DD_PATH='$($empty.FullName)' '$script' hash '$TestDrive'" 2>&1 |
+            Out-String
+        $LASTEXITCODE | Should -Be 1
+        $output | Should -Match 'missing or empty'
     }
 
     It 'sends YAML evidence records for each engine in the performance test' {
