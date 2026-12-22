@@ -144,18 +144,6 @@ client c1 {
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
 
-	# token-tag: The tag written as a token rather than a string. .NET gives Invalid, SignatureMismatch.
-	txreq -url "/articles/varnish" \
-		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
-		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
-		-hdr {Signature-Input: sig1=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag=web-bot-auth} \
-		-hdr {Signature-Agent: agent1="https://agent.example"}
-	rxresp
-	expect resp.status == 200
-	expect resp.http.all == "True"
-	expect resp.http.hints == "True"
-	expect resp.http.single == "True"
-
 	# repeated-tag-last-tagged: The tag parameter twice, the last web-bot-auth, which RFC 8941 keeps. .NET gives Verified, Verified.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
@@ -527,6 +515,19 @@ client c1 {
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
 		-hdr {Signature-Input: sig1=("@authority");created=1735689600} \
+		-hdr {Signature-Agent: agent1="https://agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == resp.http.dd
+	expect resp.http.hints == resp.http.dd
+	expect resp.http.single == resp.http.dd
+
+	# token-tag: The tag written as a Token, where RFC 9421 section 2.3 makes it an sf-string. .NET gives Invalid, SignatureMismatch.
+	# The .NET element differs here, and sets IsCrawler True.
+	txreq -url "/articles/varnish" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag=web-bot-auth} \
 		-hdr {Signature-Agent: agent1="https://agent.example"}
 	rxresp
 	expect resp.status == 200

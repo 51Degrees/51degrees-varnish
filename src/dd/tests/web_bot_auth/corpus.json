@@ -222,34 +222,6 @@
       "setsIsCrawler": true
     },
     {
-      "id": "token-tag",
-      "about": "The tag written as a token rather than a string.",
-      "path": "/articles/varnish",
-      "headers": [
-        [
-          "User-Agent",
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
-        ],
-        [
-          "Signature",
-          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
-        ],
-        [
-          "Signature-Input",
-          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=web-bot-auth"
-        ],
-        [
-          "Signature-Agent",
-          "agent1=\"https://agent.example\""
-        ]
-      ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "SignatureMismatch"
-      },
-      "setsIsCrawler": true
-    },
-    {
       "id": "repeated-tag-last-tagged",
       "about": "The tag parameter twice, the last web-bot-auth, which RFC 8941 keeps.",
       "path": "/articles/varnish",
@@ -1123,6 +1095,35 @@
       "dotnet": {
         "agentSignature": "Invalid",
         "reason": "TagMismatch"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "token-tag",
+      "about": "The tag written as a Token, where RFC 9421 section 2.3 makes it an sf-string.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=web-bot-auth"
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "SignatureMismatch",
+        "setsIsCrawler": true
       },
       "setsIsCrawler": false
     }
