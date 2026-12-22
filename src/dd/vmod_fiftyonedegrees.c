@@ -1294,6 +1294,9 @@ static bool evaluateAll(ResultsHash *results) {
  * @param requiredPropertyName name of the required property
  * @param p pointer to the point in workspace memory to print the values
  * @param u the length of the available memory to write to
+ * @param webBotAuth true where the request carries a Web Bot Auth signature,
+ * which makes IsCrawler True whatever the results say, and whether or not the
+ * data set has the property
  * @return the number of characters written, excluding the null terminator.
  * A result of u or more means the value does not fit.
  */
@@ -1301,14 +1304,21 @@ unsigned getValue(
 	ResultsHash *results,
 	char *requiredPropertyName,
 	char *p,
-	unsigned u)
+	unsigned u,
+	bool webBotAuth)
 {
 	int i;
 	unsigned v;
 	char *currentPropertyName;
 	bool found = false;
 
-	if (isMatchMetric(requiredPropertyName) && evaluateAll(results) == false)
+	if (webBotAuth && StringCompare(
+		requiredPropertyName,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY) == 0)
+	{
+		v = snprintf(p, u, "%s", FIFTYONE_DEGREES_WEB_BOT_AUTH_VALUE);
+	}
+	else if (isMatchMetric(requiredPropertyName) && evaluateAll(results) == false)
 	{
 		// The metrics are not known if a walk failed, so the value is empty.
 		snprintf(p, u, "%c", '\0');
@@ -1412,6 +1422,7 @@ unsigned getValue(
  * @param propertiesArray the array of property names to write the values of
  * @param propertiesCount the number of properties in the array
  * @param delimiter the string to write between the values of properties
+ * @param webBotAuth true where the request carries a Web Bot Auth signature
  * @return the number of characters written, excluding the null terminator,
  * or u if the values do not fit
  */
@@ -1421,7 +1432,8 @@ static unsigned printValuesToWorkspace(
 	ResultsHash *results,
 	char **propertiesArray,
 	int propertiesCount,
-	const char *delimiter)
+	const char *delimiter,
+	bool webBotAuth)
 {
 	int i;
 	unsigned v = 0;
@@ -1439,7 +1451,12 @@ static unsigned printValuesToWorkspace(
 				return u;
 			}
 		}
-		v += getValue(results, propertiesArray[i], p + v, u - v);
+		v += getValue(
+			results,
+			propertiesArray[i],
+			p + v,
+			u - v,
+			webBotAuth);
 		if (v >= u) {
 			// No space left for the rest of the values.
 			return u;
@@ -1447,6 +1464,142 @@ static unsigned printValuesToWorkspace(
 	}
 
 	return v;
+}
+
+/**
+ * Get the value of a header line, if the line is the header named.
+ * @param hp the request or response the line is in
+ * @param index the index of the line in hp
+ * @param headerName the name of the header
+ * @param length the length of the name
+ * @return the value without the white space before it, or NULL if the line is
+ * another header
+ */
+static char *getHeaderValueAt(
+	const struct http *hp,
+	int index,
+	const char *headerName,
+	size_t length)
+{
+	char *value = (char *)hp->hd[index].b;
+	if (value == NULL ||
+		StringCompareLength(value, headerName, length) != 0 ||
+		value[length] != ':') {
+		return NULL;
+	}
+	value += length + 1;
+	while (*value == ' ' || *value == '\t') {
+		value++;
+	}
+	return value;
+}
+
+/** The name of the header that holds the signatures of a request. */
+#define VMODFOD_SIGNATURE "Signature"
+/** The name of the header that says what each signature covers. */
+#define VMODFOD_SIGNATURE_INPUT "Signature-Input"
+
+/**
+ * Get the value of a request header as one field. A header sent on more than
+ * one line has the values of its lines joined with a comma, as RFC 9110
+ * section 5.3 combines them, which RFC 8941 section 4.2 also reads.
+ * @param req the request
+ * @param headerName the name of the header
+ * @param joined set to a copy to free where the header is on more than one
+ * line, otherwise to NULL
+ * @return the value, or NULL if the request does not have the header or there
+ * is not enough memory to join its lines
+ */
+static const char *getHeaderField(
+	const struct http *req,
+	const char *headerName,
+	char **joined)
+{
+	size_t nameLength = strlen(headerName), length = 0, valueLength;
+	const char *first = NULL;
+	char *value, *to;
+	int i, lines = 0;
+
+	*joined = NULL;
+	for (i = HTTP_HDR_FIRST; i < req->nhd; i++) {
+		value = getHeaderValueAt(req, i, headerName, nameLength);
+		if (value != NULL) {
+			if (first == NULL) {
+				first = value;
+			}
+			length += strlen(value);
+			lines++;
+		}
+	}
+	if (lines <= 1) {
+		return first;
+	}
+
+	// Each line after the first adds a comma and a space before its value.
+	*joined = (char *)malloc(length + (size_t)(lines - 1) * 2 + 1);
+	if (*joined == NULL) {
+		fprintf(stderr, "vmod_fiftyonedegrees: Insufficient memory allocated.\n");
+		return NULL;
+	}
+	to = *joined;
+	for (i = HTTP_HDR_FIRST; i < req->nhd; i++) {
+		value = getHeaderValueAt(req, i, headerName, nameLength);
+		if (value != NULL) {
+			if (to != *joined) {
+				*to++ = ',';
+				*to++ = ' ';
+			}
+			valueLength = strlen(value);
+			memcpy(to, value, valueLength);
+			to += valueLength;
+		}
+	}
+	*to = '\0';
+	return *joined;
+}
+
+/**
+ * Check whether the request carries a Web Bot Auth signature, being a
+ * Signature and a Signature-Input header with at least one signature tagged
+ * web-bot-auth, whether or not it would verify. Nothing is verified and
+ * nothing is fetched.
+ * @param ctx the context
+ * @return true if the request carries a Web Bot Auth signature
+ */
+static bool carriesWebBotAuth(const struct vrt_ctx *ctx)
+{
+	char *joinedSignature, *joinedInput;
+	const char *signature, *input;
+	bool result = false;
+
+	// There is no client request in vcl_init or on the backend side.
+	if (ctx->http_req == NULL) {
+		return false;
+	}
+	signature = getHeaderField(
+		ctx->http_req,
+		VMODFOD_SIGNATURE,
+		&joinedSignature);
+	input = getHeaderField(
+		ctx->http_req,
+		VMODFOD_SIGNATURE_INPUT,
+		&joinedInput);
+	if (signature != NULL && input != NULL) {
+		EXCEPTION_CREATE;
+		result = WebBotAuthHasSignature(
+			signature,
+			strlen(signature),
+			input,
+			strlen(input),
+			exception);
+		if (EXCEPTION_FAILED) {
+			logExceptionMessage(exception);
+			result = false;
+		}
+	}
+	free(joinedSignature);
+	free(joinedInput);
+	return result;
 }
 
 /**
@@ -1477,10 +1630,14 @@ VCL_STRING vmod_match_single(
 	char **propertiesArray;
 	char *returnString;
 
+	bool webBotAuth;
 	vmodfod_state *state = getStarted(ctx, priv);
 	if (state == NULL) {
 		return (NULL);
 	}
+
+	// Read the signature headers before the workspace is reserved.
+	webBotAuth = carriesWebBotAuth(ctx);
 
 	// Reserve some workspace.
 	u = vmodfodReserve(ctx->ws, &p);
@@ -1525,13 +1682,16 @@ VCL_STRING vmod_match_single(
 		return (NULL);
 	}
 
+	// Only the User-Agent given is matched, but a Web Bot Auth signature
+	// belongs to the request, so it counts here as it does for every lookup.
 	v += printValuesToWorkspace(
 		p + v,
 		u - v,
 		results,
 		propertiesArray,
 		propertiesCount,
-		getDelimiter(priv, state));
+		getDelimiter(priv, state),
+		webBotAuth);
 	// Skip over the null terminator
 	v++;
 
@@ -1545,34 +1705,6 @@ VCL_STRING vmod_match_single(
 
 	WS_Release(ctx->ws, v);
 	return (returnString);
-}
-
-/**
- * Get the value of a header line, if the line is the header named.
- * @param hp the request or response the line is in
- * @param index the index of the line in hp
- * @param headerName the name of the header
- * @param length the length of the name
- * @return the value without the white space before it, or NULL if the line is
- * another header
- */
-static char *getHeaderValueAt(
-	const struct http *hp,
-	int index,
-	const char *headerName,
-	size_t length)
-{
-	char *value = (char *)hp->hd[index].b;
-	if (value == NULL ||
-		StringCompareLength(value, headerName, length) != 0 ||
-		value[length] != ':') {
-		return NULL;
-	}
-	value += length + 1;
-	while (*value == ' ' || *value == '\t') {
-		value++;
-	}
-	return value;
 }
 
 /**
@@ -1999,6 +2131,7 @@ static VCL_STRING printMatch(
 	ResultsHash *results,
 	Exception *exception)
 {
+	bool webBotAuth;
 	// The pointer in workspace memory to print to.
 	char *p;
 	// The length of memory reserved, and the length that has been
@@ -2019,6 +2152,9 @@ static VCL_STRING printMatch(
 		ResultsHashFree(results);
 		return (NULL);
 	}
+
+	// Read the signature headers before the workspace is reserved.
+	webBotAuth = carriesWebBotAuth(ctx);
 
 	// Reserve some workspace.
 	u = vmodfodReserve(ctx->ws, &p);
@@ -2044,7 +2180,8 @@ static VCL_STRING printMatch(
 		results,
 		propertiesArray,
 		propertiesCount,
-		delimiter);
+		delimiter,
+		webBotAuth);
 
 	// Skip over the null terminator.
 	v++;

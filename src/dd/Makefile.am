@@ -10,6 +10,7 @@ libvmod_fiftyonedegrees_la_SOURCES = \
 	../../cxx/src/dd/gethighentropyvalues.c \
 	../../cxx/src/dd/results-dd.c \
 	../../cxx/src/dd/transformc.c \
+	../../cxx/src/dd/webbotauth.c \
 	../../cxx/src/dd/hash/hash.c \
 	../../cxx/src/dd/hash/graph.c \
 	../../cxx/src/common/bool.c \
@@ -156,6 +157,7 @@ noinst_HEADERS = \
 	../../cxx/src/dd/gethighentropyvalues.h \
 	../../cxx/src/dd/results-dd.h \
 	../../cxx/src/dd/transform.h \
+	../../cxx/src/dd/webbotauth.h \
 	../../cxx/src/dd/hash/fiftyone.h \
 	../../cxx/src/dd/hash/graph.h \
 	../../cxx/src/dd/hash/hash.h

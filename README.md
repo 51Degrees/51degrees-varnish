@@ -293,9 +293,9 @@ These are the functions of the `fiftyonedegrees` module which find a device. The
 
 | Function | Evidence it uses |
 | --- | --- |
-| `match_all(properties)` | All the headers the data file uses, query arguments and cookies. A query argument with the name of a header takes the place of that header, and a cookie or query argument named after a property with the prefix `51D_`, such as `51D_ScreenPixelsWidth`, overrides that property. |
-| `match_single(userAgent, properties)` | The User-Agent given. |
-| `match_ua_client_hints(properties, userAgent)` | The `User-Agent` and `Sec-CH-UA-*` headers alone, along with query arguments and overrides. The optional second argument gives a User-Agent to use in place of the one in the request. |
+| `match_all(properties)` | All the headers the data file uses, query arguments and cookies. A query argument with the name of a header takes the place of that header, and a cookie or query argument named after a property with the prefix `51D_`, such as `51D_ScreenPixelsWidth`, overrides that property. A [Web Bot Auth](#web-bot-auth) signature makes `IsCrawler` `True`. |
+| `match_single(userAgent, properties)` | The User-Agent given. A [Web Bot Auth](#web-bot-auth) signature in the request makes `IsCrawler` `True`. |
+| `match_ua_client_hints(properties, userAgent)` | The `User-Agent` and `Sec-CH-UA-*` headers alone, along with query arguments and overrides. The optional second argument gives a User-Agent to use in place of the one in the request. A [Web Bot Auth](#web-bot-auth) signature makes `IsCrawler` `True`. |
 | `get_javascript_all(property)` | As `match_all`, returning the JavaScript in the property. |
 | `get_javascript_single(userAgent, property)` | As `match_single`, returning the JavaScript in the property. |
 
@@ -324,6 +324,14 @@ gives a header like `x-device: Desktop,Firefox,Ubuntu`.
 ### Header length limit
 
 A single header such as `User-Agent`, or a pseudo header (several headers read as one), is ignored if it is over 500 bytes. Detection carries on with the rest of the evidence, and the response is otherwise unaffected. If no other evidence is usable, the values are empty, as for any request with no match, with `Method` as `NONE` and `DeviceId` as `0-0-0-0`. `match_single` only takes the `User-Agent`, so it gives those empty values over the limit whatever other headers are sent. No VCL function raises the limit.
+
+### Web Bot Auth
+
+A request that carries a Web Bot Auth signature says it was sent by an automated agent, so `match_all`, `match_ua_client_hints` and `match_single` give `IsCrawler` as `True` for it, whatever `User-Agent` they read. That is the rule the [Agent Signature element](https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md) of the Pipeline specification follows when it sets `IsCrawler`.
+
+A request carries one when it has both a `Signature` and a `Signature-Input` header, and a member of `Signature-Input` is an Inner List, as section 4.1 of [RFC 9421](https://www.rfc-editor.org/rfc/rfc9421.html#section-4.1) has it, with the parameter `tag="web-bot-auth"` and the same label as a member of `Signature`, as section 5.2 of [draft-ietf-webbotauth-httpsig-protocol-01](https://datatracker.ietf.org/doc/html/draft-ietf-webbotauth-httpsig-protocol-01#section-5.2) has it. Both headers are read as RFC 8941 dictionaries, and a header sent on more than one line is read as one, its lines joined by commas. Whether the signature would verify does not matter. The module checks no signature, fetches no key and makes no network call, and it does not read the `Signature-Agent` header.
+
+These requests are left as Device Detection finds them: one with only one of the two headers, one with a header that cannot be read, one whose signatures carry another tag or none, and one with a `Signature-Agent` header alone. Headers are read from the request, never from query arguments. `IsCrawler` is `True` for a signed request even with a data file that does not have the property, such as the Lite file, or when `set_properties` leaves it out. The signature belongs to the request, so `match_single` gives `True` too, whatever User-Agent it is given.
 
 ### Passing values to the backend
 
