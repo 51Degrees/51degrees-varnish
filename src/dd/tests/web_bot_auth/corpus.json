@@ -278,34 +278,6 @@
       "setsIsCrawler": true
     },
     {
-      "id": "signature-member-a-token",
-      "about": "A Signature member whose value is a token, not a byte sequence.",
-      "path": "/articles/varnish",
-      "headers": [
-        [
-          "User-Agent",
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
-        ],
-        [
-          "Signature",
-          "sig1=abc"
-        ],
-        [
-          "Signature-Input",
-          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
-        ],
-        [
-          "Signature-Agent",
-          "agent1=\"https://agent.example\""
-        ]
-      ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed"
-      },
-      "setsIsCrawler": true
-    },
-    {
       "id": "spaces",
       "about": "Spaces RFC 8941 allows, after the separators and the members.",
       "path": "/articles/varnish",
@@ -508,6 +480,63 @@
         "reason": "MissingParameter"
       },
       "setsIsCrawler": true
+    },
+    {
+      "id": "signature-member-a-short-byte-sequence",
+      "about": "A Signature member that is a Byte Sequence that does not verify, which still counts.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "SignatureMismatch"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "signature-member-a-token",
+      "about": "A Signature member whose value is a Token, where RFC 9421 section 4.2 makes it a Byte Sequence.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=abc"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed",
+        "setsIsCrawler": true
+      },
+      "setsIsCrawler": false
     },
     {
       "id": "input-member-an-item",
@@ -1123,6 +1152,35 @@
       "dotnet": {
         "agentSignature": "Invalid",
         "reason": "SignatureMismatch",
+        "setsIsCrawler": true
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "signature-member-a-boolean",
+      "about": "A Signature member that is the bare item ?1, where RFC 9421 section 4.2 makes it a Byte Sequence.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=?1"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed",
         "setsIsCrawler": true
       },
       "setsIsCrawler": false

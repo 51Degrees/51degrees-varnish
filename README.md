@@ -329,9 +329,16 @@ A single header such as `User-Agent`, or a pseudo header (several headers read a
 
 A request that carries a Web Bot Auth signature says it was sent by an automated agent, so `match_all`, `match_ua_client_hints` and `match_single` give `IsCrawler` as `True` for it, whatever `User-Agent` they read.
 
-A request carries one when it has both a `Signature` and a `Signature-Input` header, and a member of `Signature-Input` is an Inner List, as section 4.1 of [RFC 9421](https://www.rfc-editor.org/rfc/rfc9421.html#section-4.1) has it, with the parameter `tag` set to the string `"web-bot-auth"`, as section 2.3 of RFC 9421 has it, and the same label as a member of `Signature`, as section 5.2 of [draft-ietf-webbotauth-httpsig-protocol-01](https://datatracker.ietf.org/doc/html/draft-ietf-webbotauth-httpsig-protocol-01#section-5.2) has it. Both headers are read as RFC 8941 dictionaries, and a header sent on more than one line is read as one, its lines joined by commas. Whether the signature would verify does not matter. The module checks no signature, fetches no key and makes no network call, and it does not read the `Signature-Agent` header.
+A request carries one when it has all of these, as section 5.2 of [draft-ietf-webbotauth-httpsig-protocol-01](https://datatracker.ietf.org/doc/html/draft-ietf-webbotauth-httpsig-protocol-01#section-5.2) and [RFC 9421](https://www.rfc-editor.org/rfc/rfc9421.html) have it:
 
-These requests are left as Device Detection finds them: one with only one of the two headers, one with a header that cannot be read, one whose signatures carry another tag or none, one whose tagged `Signature-Input` member is not an Inner List, one whose `tag` is written as a Token rather than a string, and one with a `Signature-Agent` header alone. Headers are read from the request, never from query arguments, and `evidence_used` does not list them, as they are not evidence for Device Detection. `IsCrawler` is `True` for a signed request even with a data file that does not have the property, such as the Lite file, or when `set_properties` leaves it out. The signature belongs to the request, so `match_single` gives `True` too, whatever User-Agent it is given.
+- both a `Signature` and a `Signature-Input` header
+- a member of `Signature-Input` that is an Inner List (RFC 9421 section 4.1)
+- with the parameter `tag` set to the string `"web-bot-auth"` (RFC 9421 section 2.3)
+- and a member of `Signature` with the same label whose value is a Byte Sequence (RFC 9421 section 4.2)
+
+Both headers are read as RFC 8941 dictionaries, and a header sent on more than one line is read as one, its lines joined by commas. Whether the signature would verify does not matter. The module checks no signature, fetches no key and makes no network call, and it does not read the `Signature-Agent` header.
+
+These requests are left as Device Detection finds them: one with only one of the two headers, one with a header that cannot be read, one whose signatures carry another tag or none, one whose tagged `Signature-Input` member is not an Inner List, one whose `tag` is written as a Token rather than a string, one whose `Signature` member for the tagged label is not a Byte Sequence, and one with a `Signature-Agent` header alone. Headers are read from the request, never from query arguments, and `evidence_used` does not list them, as they are not evidence for Device Detection. `IsCrawler` is `True` for a signed request even with a data file that does not have the property, such as the Lite file, or when `set_properties` leaves it out. The signature belongs to the request, so `match_single` gives `True` too, whatever User-Agent it is given.
 
 ### Passing values to the backend
 

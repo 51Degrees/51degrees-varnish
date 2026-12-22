@@ -25,7 +25,7 @@ varnishtest "A request with a Web Bot Auth signature reads IsCrawler True, as th
 # Written by web_bot_auth/make_vtc.py from web_bot_auth/corpus.json.
 # Change those, not this file.
 
-server s1 -repeat 41 {
+server s1 -repeat 43 {
 	rxreq
 	txresp
 } -start
@@ -168,18 +168,6 @@ client c1 {
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
 
-	# signature-member-a-token: A Signature member whose value is a token, not a byte sequence. .NET gives Invalid, Malformed.
-	txreq -url "/articles/varnish" \
-		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
-		-hdr {Signature: sig1=abc} \
-		-hdr {Signature-Input: sig1=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="web-bot-auth"} \
-		-hdr {Signature-Agent: agent1="https://agent.example"}
-	rxresp
-	expect resp.status == 200
-	expect resp.http.all == "True"
-	expect resp.http.hints == "True"
-	expect resp.http.single == "True"
-
 	# spaces: Spaces RFC 8941 allows, after the separators and the members. .NET gives Verified, Verified.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
@@ -265,6 +253,31 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+
+	# signature-member-a-short-byte-sequence: A Signature member that is a Byte Sequence that does not verify, which still counts. .NET gives Invalid, SignatureMismatch.
+	txreq -url "/articles/varnish" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:AAAA:} \
+		-hdr {Signature-Input: sig1=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+
+	# signature-member-a-token: A Signature member whose value is a Token, where RFC 9421 section 4.2 makes it a Byte Sequence. .NET gives Invalid, Malformed.
+	# The .NET element differs here, and sets IsCrawler True.
+	txreq -url "/articles/varnish" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=abc} \
+		-hdr {Signature-Input: sig1=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == resp.http.dd
+	expect resp.http.hints == resp.http.dd
+	expect resp.http.single == resp.http.dd
 
 	# input-member-an-item: A Signature-Input member that is a token with the tag, not an Inner List, which RFC 9421 section 4.1 requires. .NET gives Invalid, Malformed.
 	# The .NET element differs here, and sets IsCrawler True.
@@ -528,6 +541,19 @@ client c1 {
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
 		-hdr {Signature-Input: sig1=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag=web-bot-auth} \
+		-hdr {Signature-Agent: agent1="https://agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == resp.http.dd
+	expect resp.http.hints == resp.http.dd
+	expect resp.http.single == resp.http.dd
+
+	# signature-member-a-boolean: A Signature member that is the bare item ?1, where RFC 9421 section 4.2 makes it a Byte Sequence. .NET gives Invalid, Malformed.
+	# The .NET element differs here, and sets IsCrawler True.
+	txreq -url "/articles/varnish" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=?1} \
+		-hdr {Signature-Input: sig1=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="web-bot-auth"} \
 		-hdr {Signature-Agent: agent1="https://agent.example"}
 	rxresp
 	expect resp.status == 200
