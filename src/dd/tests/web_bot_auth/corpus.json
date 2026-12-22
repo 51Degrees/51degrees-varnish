@@ -1,0 +1,1130 @@
+{
+  "about": "Requests and whether each carries a Web Bot Auth signature, so that IsCrawler reads True. dotnet gives the AgentSignature and AgentSignatureReason the .NET agent signature element gives for the same request, with a header on several lines joined by commas as ASP.NET Core joins them, with the key directories of agent.example and slow-agent.example served at once and after the wait budget, and that of missing-agent.example not found. Signed with the Ed25519 test key of RFC 9421 Appendix B.1.4, valid from 2025 until 2124. Where the .NET element differs from the rule, dotnet says so in setsIsCrawler, and the module follows the rule.",
+  "cases": [
+    {
+      "id": "verified",
+      "about": "A signature that checks out against the agent's key directory.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Verified",
+        "reason": "Verified"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "invalid-expired",
+      "about": "A signature that expired in November 2023.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:kyuupj7vvsKwei1dZI3IvbmW4uw2s3Dm71BET2jasRKsi4w4WcTnlgDCaspHu01U0VzjXriXXLQ56bcbw1FSDw==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1700000000;expires=1700000600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Expired"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "invalid-changed-path",
+      "about": "The signed request of verified arriving at a different path.",
+      "path": "/articles/other",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "SignatureMismatch"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "unverified-no-directory",
+      "about": "A signature from an agent whose key directory is not found.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:fzgAmj9ymY7XbKiSNrib4mFyk+LTryV0yIXdN3SPWv+IqojjP0gUgLkThmAAqOF8miJJ0VZJBAjHSUJjqdlcAA==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://missing-agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Unverified",
+        "reason": "DirectoryUnavailable"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "timeout",
+      "about": "A signature from an agent whose key directory answers after the wait budget.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:Ny6wNihYaIXCqxTGdRUJ+CXr2FxnNaT1j4cXWj8fQ8WoLd1r77RDTGo1FkmxXtY2inJGwniNKkAgtmh9/hCKAw==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://slow-agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Timeout",
+        "reason": "DirectoryPending"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "unreadable-signature-agent",
+      "about": "The headers of verified with a Signature-Agent header that cannot be read.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "("
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "no-signature-agent",
+      "about": "The Signature and Signature-Input headers of verified alone.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Unverified",
+        "reason": "NoAgent"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "second-signature-tagged",
+      "about": "Two signatures, the first tagged other and the second web-bot-auth.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig0=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig0=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Verified",
+        "reason": "Verified"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "token-tag",
+      "about": "The tag written as a token rather than a string.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=web-bot-auth"
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "SignatureMismatch"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "repeated-tag-last-tagged",
+      "about": "The tag parameter twice, the last web-bot-auth, which RFC 8941 keeps.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Verified",
+        "reason": "Verified"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "repeated-label-last-tagged",
+      "about": "The label twice in Signature-Input, the last tagged web-bot-auth, which RFC 8941 keeps.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Verified",
+        "reason": "Verified"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "signature-member-a-token",
+      "about": "A Signature member whose value is a token, not a byte sequence.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=abc"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "spaces",
+      "about": "Spaces RFC 8941 allows, after the separators and the members.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig0=:AAAA:,   sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:  "
+        ],
+        [
+          "Signature-Input",
+          "sig0=();tag=\"other\",  sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\"; tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Verified",
+        "reason": "Verified"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "tenth-member-tagged",
+      "about": "Ten signatures in each header, only the tenth tagged web-bot-auth.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig0=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig1=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig2=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig3=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig4=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig5=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig6=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig7=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig8=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig0=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig2=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig3=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig4=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig5=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig6=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig7=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig8=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Verified",
+        "reason": "Verified"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "signature-on-two-lines",
+      "about": "The Signature header of second-signature-tagged sent on two lines, the tagged signature on the second.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig0=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig0=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Verified",
+        "reason": "Verified"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "signature-input-on-two-lines",
+      "about": "The Signature-Input header of second-signature-tagged sent on two lines, the tagged signature on the second.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig0=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig0=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\""
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Verified",
+        "reason": "Verified"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "lowercase-names",
+      "about": "The headers of verified with their names in lower case.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "signature-input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "signature-agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Verified",
+        "reason": "Verified"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "capital-names",
+      "about": "The headers of verified with their names in capitals.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "SIGNATURE",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "SIGNATURE-INPUT",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "SIGNATURE-AGENT",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Verified",
+        "reason": "Verified"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "input-member-empty-inner-list-tagged",
+      "about": "A Signature-Input member that is an empty Inner List with the tag.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=();tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "MissingParameter"
+      },
+      "setsIsCrawler": true
+    },
+    {
+      "id": "input-member-an-item",
+      "about": "A Signature-Input member that is a token with the tag, not an Inner List, which RFC 9421 section 4.1 requires.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=abc;tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed",
+        "setsIsCrawler": true
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "absent",
+      "about": "No signature headers, the ordinary case.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Absent",
+        "reason": "NoSignature"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "signature-alone",
+      "about": "The Signature header of verified alone.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "signature-input-alone",
+      "about": "The Signature-Input header of verified alone.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "signature-agent-alone",
+      "about": "The Signature-Agent header of verified alone.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Absent",
+        "reason": "NoSignature"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "another-tag",
+      "about": "A signature made under a tag other than web-bot-auth.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "TagMismatch"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "no-tag",
+      "about": "A signature with no tag.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:TtYELNnuR1rpW5HEZZtzmL/rKNXOG7s9fDzPpkoMna0Q+fI82AyyHFO6ISUB7EPrnDeE4OHDC9DJsXFgyrjjCg==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "TagMismatch"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "tag-other-case",
+      "about": "The tag in capitals, which is another tag.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"Web-Bot-Auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "TagMismatch"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "unreadable-signature-input",
+      "about": "The headers of verified with a Signature-Input header that cannot be read.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\",("
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "unreadable-signature",
+      "about": "The headers of verified with a trailing comma in Signature, which RFC 8941 refuses.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:,"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "tagged-label-not-in-signature",
+      "about": "A tagged Signature-Input member whose label is not in Signature.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig2=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "repeated-tag-last-other",
+      "about": "The tag parameter twice, the last other, which RFC 8941 keeps.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\";tag=\"other\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "TagMismatch"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "repeated-label-last-other",
+      "about": "The label twice in Signature-Input, the last tagged other, which RFC 8941 keeps.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\", sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "TagMismatch"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "capital-label",
+      "about": "A label in capitals, which RFC 8941 keys cannot hold.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "SIG1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "SIG1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "empty-signature",
+      "about": "An empty Signature header, which is an empty dictionary.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          ""
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "tag-on-a-component",
+      "about": "The tag on a covered component rather than on the signature.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\";tag=\"web-bot-auth\");created=1735689600"
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "TagMismatch"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "query-string",
+      "about": "The headers of verified in the query string, which is not read as headers.",
+      "path": "/articles/varnish",
+      "query": [
+        [
+          "signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "signature-input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "signature-agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Absent",
+        "reason": "NoSignature"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "ten-members-none-tagged",
+      "about": "Ten signatures in each header, none tagged web-bot-auth.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig0=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig1=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig2=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig3=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig4=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig5=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig6=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig7=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig8=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig9=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:"
+        ],
+        [
+          "Signature-Input",
+          "sig0=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig2=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig3=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig4=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig5=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig6=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig7=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig8=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\", sig9=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"other\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "TagMismatch"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "second-line-unreadable",
+      "about": "The headers of verified with a second Signature-Input line that cannot be read, which makes the field unreadable.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Input",
+          "("
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed"
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "input-member-a-boolean",
+      "about": "A Signature-Input member that is the bare item ?1 with the tag, not an Inner List.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=?1;tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed",
+        "setsIsCrawler": true
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "input-member-without-value",
+      "about": "A Signature-Input member written with no value, which is the bare item true, with the tag.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1;tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "Malformed",
+        "setsIsCrawler": true
+      },
+      "setsIsCrawler": false
+    },
+    {
+      "id": "input-member-inner-list-untagged",
+      "about": "A Signature-Input member that is an Inner List with no tag.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\");created=1735689600"
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "dotnet": {
+        "agentSignature": "Invalid",
+        "reason": "TagMismatch"
+      },
+      "setsIsCrawler": false
+    }
+  ]
+}
