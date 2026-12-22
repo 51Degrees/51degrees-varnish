@@ -1636,7 +1636,8 @@ VCL_STRING vmod_match_single(
 		return (NULL);
 	}
 
-	// Read the signature headers before the workspace is reserved.
+	// Whether the request carries a Web Bot Auth signature, which makes
+	// IsCrawler True.
 	webBotAuth = carriesWebBotAuth(ctx);
 
 	// Reserve some workspace.
@@ -2153,7 +2154,8 @@ static VCL_STRING printMatch(
 		return (NULL);
 	}
 
-	// Read the signature headers before the workspace is reserved.
+	// Whether the request carries a Web Bot Auth signature, which makes
+	// IsCrawler True.
 	webBotAuth = carriesWebBotAuth(ctx);
 
 	// Reserve some workspace.

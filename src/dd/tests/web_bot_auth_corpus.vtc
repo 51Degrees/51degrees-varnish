@@ -279,7 +279,7 @@ client c1 {
 	expect resp.http.single == "True"
 
 	# input-member-an-item: A Signature-Input member that is a token with the tag, not an Inner List, which RFC 9421 section 4.1 requires. .NET gives Invalid, Malformed.
-	# .NET sets IsCrawler True here, against RFC 9421 section 4.1, so this case is a recorded .NET difference.
+	# The .NET element differs here, and sets IsCrawler True.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -497,7 +497,7 @@ client c1 {
 	expect resp.http.single == resp.http.dd
 
 	# input-member-a-boolean: A Signature-Input member that is the bare item ?1 with the tag, not an Inner List. .NET gives Invalid, Malformed.
-	# .NET sets IsCrawler True here, against RFC 9421 section 4.1, so this case is a recorded .NET difference.
+	# The .NET element differs here, and sets IsCrawler True.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -510,7 +510,7 @@ client c1 {
 	expect resp.http.single == resp.http.dd
 
 	# input-member-without-value: A Signature-Input member written with no value, which is the bare item true, with the tag. .NET gives Invalid, Malformed.
-	# .NET sets IsCrawler True here, against RFC 9421 section 4.1, so this case is a recorded .NET difference.
+	# The .NET element differs here, and sets IsCrawler True.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \

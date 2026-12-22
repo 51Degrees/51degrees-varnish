@@ -159,7 +159,9 @@ Return value
 	STRING List of evidence from the request which will be used by the
 	match_all function.
 Description
-	Gets the evidence used for matching.
+	Gets the evidence used for matching. The Signature and
+	Signature-Input headers, which make IsCrawler True for a request
+	that carries a Web Bot Auth signature, are not listed.
 Example
 	::
 

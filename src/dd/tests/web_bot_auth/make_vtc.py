@@ -41,8 +41,8 @@ import urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def licence():
-    """The licence at the top of this file, which the test carries too."""
+def license_text():
+    """The license at the top of this file, which the test carries too."""
     with open(os.path.abspath(__file__), encoding="utf-8") as f:
         lines = f.read().splitlines()
     return "\n".join(lines[:lines.index("", 1)])
@@ -59,7 +59,7 @@ def main():
     with open(os.path.join(HERE, "corpus.json"), encoding="utf-8") as f:
         corpus = json.load(f)
     cases = corpus["cases"]
-    out = [licence(), ""]
+    out = [license_text(), ""]
     out.append('varnishtest "A request with a Web Bot Auth signature reads '
                'IsCrawler True, as the .NET element gives for each case in '
                'web_bot_auth/corpus.json"')
@@ -101,8 +101,8 @@ def main():
             case["id"], case["about"],
             case["dotnet"]["agentSignature"], case["dotnet"]["reason"]))
         if "setsIsCrawler" in case["dotnet"]:
-            out.append("\t# .NET sets IsCrawler %s here, against RFC 9421 section 4.1, "
-                       "so this case is a recorded .NET difference." % case["dotnet"]["setsIsCrawler"])
+            out.append("\t# The .NET element differs here, and sets IsCrawler %s."
+                       % case["dotnet"]["setsIsCrawler"])
         args = ['\ttxreq -url "%s"' % url]
         args += [header(n, v) for n, v in case["headers"]]
         out.append(" \\\n".join(args))
