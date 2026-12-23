@@ -1,0 +1,109 @@
+#
+# This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+# Copyright 2026 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
+# Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+#
+# This Original Work is licensed under the European Union Public Licence (EUPL)
+# v.1.2 and is subject to its terms as set out below.
+#
+# If a copy of the EUPL was not distributed with this file, You can obtain
+# one at https://opensource.org/licenses/EUPL-1.2.
+#
+# The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+# amended by the European Commission) shall be deemed incompatible for
+# the purposes of the Work and the provisions of the compatibility
+# clause in Article 5 of the EUPL shall not apply.
+#
+# If using the Work as, or as part of, a network application, by
+# including the attribution notice(s) required under Article 5 of the EUPL
+# in the end user terms of the application under an appropriate heading,
+# such notice(s) shall fulfill the requirements of that article.
+#
+
+varnishtest "A Web Bot Auth signature sets IsCrawler for every lookup in the request"
+
+# web_bot_auth_corpus.vtc checks which header sets count, from the cases in
+# web_bot_auth/corpus.json. This test checks how the module reads them from a
+# Varnish request.
+
+server s1 -repeat 20 {
+	rxreq
+	txresp
+} -start
+
+${vcache} v1 -vcl+backend {
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+
+	sub vcl_init {
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_deliver {
+		set resp.http.all = fiftyonedegrees.match_all("IsCrawler");
+		set resp.http.several = fiftyonedegrees.match_all("IsMobile,IsCrawler");
+		set resp.http.hints = fiftyonedegrees.match_ua_client_hints("IsCrawler");
+		set resp.http.hints-given = fiftyonedegrees.match_ua_client_hints("IsCrawler", "Mozilla/5.0 (iPhone; CPU iPhone OS 7_1 like Mac OS X) AppleWebKit/537.51.2 (KHTML, like Gecko) Version/7.0 Mobile/11D167 Safari/9537.53");
+		set resp.http.single = fiftyonedegrees.match_single(req.http.user-agent, "IsCrawler");
+		set resp.http.single-other = fiftyonedegrees.match_single("Mozilla/5.0 (iPhone; CPU iPhone OS 7_1 like Mac OS X) AppleWebKit/537.51.2 (KHTML, like Gecko) Version/7.0 Mobile/11D167 Safari/9537.53", "IsCrawler");
+		# What match_all("IsMobile,IsCrawler") gives with a signature.
+		set resp.http.several-signed = fiftyonedegrees.match_all("IsMobile") + ",True";
+		# What Device Detection gives for the same request with no signature
+		# headers.
+		unset req.http.signature;
+		unset req.http.signature-input;
+		set resp.http.dd = fiftyonedegrees.match_all("IsCrawler");
+		set resp.http.several-plain = fiftyonedegrees.match_all("IsMobile,IsCrawler");
+	}
+} -start
+
+client c1 {
+	# The signature belongs to the request, so every lookup reads IsCrawler
+	# True, whatever User-Agent it is given.
+	txreq -url "/" \
+		-hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority");tag="web-bot-auth"}
+	rxresp
+	expect resp.http.all == "True"
+	expect resp.http.several == resp.http.several-signed
+	expect resp.http.hints == "True"
+	expect resp.http.hints-given == "True"
+	expect resp.http.single == "True"
+	expect resp.http.single-other == "True"
+
+	# Header names are read without regard to case.
+	txreq -url "/" \
+		-hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" \
+		-hdr "signature: sig1=:AAAA:" \
+		-hdr {SIGNATURE-INPUT: sig1=("@authority");tag="web-bot-auth"}
+	rxresp
+	expect resp.http.all == "True"
+
+	# A header sent on two lines is one field, so a tagged signature on the
+	# second line of each counts.
+	txreq -url "/" \
+		-hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" \
+		-hdr "Signature: sig0=:AAAA:" \
+		-hdr {Signature-Input: sig0=("@authority");tag="other"} \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority");tag="web-bot-auth"}
+	rxresp
+	expect resp.http.all == "True"
+
+	# And one unreadable line makes the whole field unreadable.
+	txreq -url "/" \
+		-hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority");tag="web-bot-auth"} \
+		-hdr "Signature-Input: ("
+	rxresp
+	expect resp.http.all == resp.http.dd
+
+	# With no signature, every function gives what Device Detection gives.
+	txreq -url "/" \
+		-hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+	rxresp
+	expect resp.http.all == resp.http.dd
+	expect resp.http.hints == resp.http.dd
+	expect resp.http.single == resp.http.dd
+	expect resp.http.several == resp.http.several-plain
+} -run

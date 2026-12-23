@@ -145,7 +145,10 @@ Return value
 Description
 	Returns the values(s) of property provided for the requesting device
 	using all important HTTP headers. Multiple properties should be
-	separated with a comma.
+	separated with a comma. A request that carries a Web Bot Auth
+	signature, being a Signature and a Signature-Input header with a
+	signature tagged web-bot-auth, gives IsCrawler as True, whether or
+	not the signature would verify.
 Example
 	::
 
@@ -165,7 +168,9 @@ Return value
 Description
 	Returns the value of property provided for the requesting device
 	using the User-Agent provided. Multiple properties should be
-	separated with a comma.
+	separated with a comma. A request that carries a Web Bot Auth
+	signature gives IsCrawler as True, as match_all does, whatever
+	User-Agent is provided.
 Example
 	::
 
