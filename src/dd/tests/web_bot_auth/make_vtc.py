@@ -23,10 +23,12 @@
 """Writes web_bot_auth_corpus.vtc from corpus.json.
 
 corpus.json holds requests and, in setsIsCrawler, whether each carries a Web
-Bot Auth signature, which is what the .NET agent signature element gives for
-the same headers. The test sends each request through Varnish and expects
-match_all("IsCrawler") to read True where setsIsCrawler is true, and to read
-what Device Detection alone gives otherwise.
+Bot Auth signature under RFC 9421 and section 5.2 of
+draft-ietf-webbotauth-httpsig-protocol-01. In dotnet it holds what the .NET
+agent signature element gives for the same headers. The test sends each
+request through Varnish and expects match_all, match_ua_client_hints and
+match_single to read IsCrawler as True where setsIsCrawler is true, and as
+the same request with no signature headers reads otherwise.
 
 Run it from this folder after changing the corpus:
 
@@ -60,9 +62,8 @@ def main():
         corpus = json.load(f)
     cases = corpus["cases"]
     out = [license_text(), ""]
-    out.append('varnishtest "A request with a Web Bot Auth signature reads '
-               'IsCrawler True, as the .NET element gives for each case in '
-               'web_bot_auth/corpus.json"')
+    out.append('varnishtest "A request reads IsCrawler True for each case in '
+               'web_bot_auth/corpus.json that counts"')
     out.append("")
     out.append("# Written by web_bot_auth/make_vtc.py from web_bot_auth/corpus.json.")
     out.append("# Change those, not this file.")

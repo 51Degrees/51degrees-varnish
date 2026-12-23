@@ -20,7 +20,7 @@
 # such notice(s) shall fulfill the requirements of that article.
 #
 
-varnishtest "A request with a Web Bot Auth signature reads IsCrawler True, as the .NET element gives for each case in web_bot_auth/corpus.json"
+varnishtest "A request reads IsCrawler True for each case in web_bot_auth/corpus.json that counts"
 
 # Written by web_bot_auth/make_vtc.py from web_bot_auth/corpus.json.
 # Change those, not this file.

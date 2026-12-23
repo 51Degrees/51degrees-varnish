@@ -22,8 +22,9 @@
 
 varnishtest "A Web Bot Auth signature sets IsCrawler for every lookup in the request"
 
-# web_bot_auth_corpus.vtc checks which header sets count, against the .NET
-# element. This test checks how the module reads them from a Varnish request.
+# web_bot_auth_corpus.vtc checks which header sets count, from the cases in
+# web_bot_auth/corpus.json. This test checks how the module reads them from a
+# Varnish request.
 
 server s1 -repeat 20 {
 	rxreq
