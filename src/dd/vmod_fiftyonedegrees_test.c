@@ -104,6 +104,36 @@ ResultsHash *obtainResultsFromAvailableHeadersDecor(
 }
 
 /**
+ * The number of copies made of headers sent on more than one line.
+ */
+static unsigned long headerCopies = 0;
+
+/**
+ * Wrapper method for malloc to count the copies made of headers sent on more
+ * than one line.
+ * @param size the number of bytes to allocate
+ * @return the memory, or NULL if there is not enough
+ */
+void *allocateHeaderDecor(size_t size)
+{
+	__atomic_add_fetch(&headerCopies, 1, __ATOMIC_RELAXED);
+	return malloc(size);
+}
+
+/**
+ * VMOD Function
+ * Get the number of copies made of headers sent on more than one line, so that
+ * a test can check which requests need one.
+ * @param ctx the context
+ * @return the number of copies made since the module was loaded
+ */
+VCL_INT vmod_get_header_copies(const struct vrt_ctx *ctx)
+{
+	(void)ctx;
+	return (VCL_INT)__atomic_load_n(&headerCopies, __ATOMIC_RELAXED);
+}
+
+/**
  * VMOD Function
  * Set the expected drift returned in the match results
  * @param ctx the context

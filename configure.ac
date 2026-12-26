@@ -202,12 +202,12 @@ AC_SUBST([WARNINGS_AS_ERRORS])
 AS_MKDIR_P([src/dd])
 `cat $srcdir/src/dd/vmod_fiftyonedegrees.vcc.template > src/dd/vmod_fiftyonedegrees.vcc`
 if test "x$config" = "xtest"; then
-	`cat $srcdir/src/dd/vmod_fiftyonedegrees_extra.h.template | sed 's/OBTAIN_RESULTS_FUNC_NAME/obtainResultsFromAvailableHeadersDecor/g;s/GET_HAS_VALUES_FUNC_NAME/ResultsHashGetHasValuesDecor/g' > src/dd/vmod_fiftyonedegrees_extra.h`
+	`cat $srcdir/src/dd/vmod_fiftyonedegrees_extra.h.template | sed 's/OBTAIN_RESULTS_FUNC_NAME/obtainResultsFromAvailableHeadersDecor/g;s/GET_HAS_VALUES_FUNC_NAME/ResultsHashGetHasValuesDecor/g;s/ALLOCATE_HEADER_FUNC_NAME/allocateHeaderDecor/g' > src/dd/vmod_fiftyonedegrees_extra.h`
 	# The test functions follow the last function of the template, so the
 	# license at the top of their file is left out of the module's documentation.
 	`sed '/^#/d' $srcdir/src/dd/vmod_fiftyonedegrees.vcc.template.test >> src/dd/vmod_fiftyonedegrees.vcc`
 else
-	`cat $srcdir/src/dd/vmod_fiftyonedegrees_extra.h.template | sed 's/OBTAIN_RESULTS_FUNC_NAME/obtainResultsFromAvailableHeaders/g;s/GET_HAS_VALUES_FUNC_NAME/ResultsHashGetHasValues/g' > src/dd/vmod_fiftyonedegrees_extra.h`
+	`cat $srcdir/src/dd/vmod_fiftyonedegrees_extra.h.template | sed 's/OBTAIN_RESULTS_FUNC_NAME/obtainResultsFromAvailableHeaders/g;s/GET_HAS_VALUES_FUNC_NAME/ResultsHashGetHasValues/g;s/ALLOCATE_HEADER_FUNC_NAME/malloc/g' > src/dd/vmod_fiftyonedegrees_extra.h`
 fi
 AC_CONFIG_SRCDIR(src/dd/vmod_fiftyonedegrees.vcc)
 

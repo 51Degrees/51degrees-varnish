@@ -75,6 +75,22 @@ Description
 	signature, being a Signature and a Signature-Input header with a
 	signature tagged web-bot-auth, gives IsCrawler as True, whether or
 	not the signature would verify.
+
+	The properties AgentSignature, AgentSignatureReason,
+	AgentSignatureAgent, AgentSignatureKeyId, AgentSignatureAlgorithm,
+	AgentSignatureCreated, AgentSignatureExpires, and AgentSignatureNonce
+	say what the headers of the request tell about the signature, with any
+	data file. AgentSignaturePurpose, AgentSignatureName,
+	AgentSignatureProductToken, and AgentSignatureCardUrl never have a
+	value. One with no value gives N/A, and the reason goes to the Varnish
+	log as a Debug record.
+
+	No signature is verified and no key directory is fetched. A signature
+	that passes every check of the headers gives AgentSignature as
+	Unverified and AgentSignatureReason as DirectoryUnavailable. The
+	specification defines that reason as "The key directory could not be
+	fetched or could not be read". See
+	https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#reason-codes
 Example
 	::
 
@@ -92,7 +108,9 @@ Description
 	using the User-Agent provided. Multiple properties should be
 	separated with a comma. A request that carries a Web Bot Auth
 	signature gives IsCrawler as True, as match_all does, whatever
-	User-Agent is provided.
+	User-Agent is provided. The AgentSignature properties are given as
+	match_all gives them. In the backend methods the signature is read from
+	bereq.
 Example
 	::
 
@@ -107,7 +125,8 @@ Description
 	User-Agent and User-Agent client hint headers alone. The optional
 	second argument gives a User-Agent to use in place of the one in the
 	request. A request that carries a Web Bot Auth signature gives
-	IsCrawler as True, as match_all does.
+	IsCrawler as True, as match_all does, and the AgentSignature properties
+	are given as match_all gives them.
 Example
 	::
 
@@ -157,16 +176,17 @@ $Function STRING evidence_used(PRIV_VCL)
 
 Return value
 	STRING List of evidence from the request which will be used by the
-	match_all function.
+	match_all function, formatted as a JSON string.
 Description
-	Gets the evidence used for matching. The Signature and
-	Signature-Input headers, which make IsCrawler True for a request
-	that carries a Web Bot Auth signature, are not listed.
+	Gets the evidence used for matching. For a request with a Signature or
+	a Signature-Input header, the Signature, Signature-Input,
+	Signature-Agent, and Host headers it has are listed too, as they change
+	IsCrawler or the AgentSignature properties.
 Example
 	::
 
 		set evidence = fiftyonedegrees.evidence_used();
-		
+
 $Function VOID set_resp_headers(PRIV_VCL)
 
 Description
@@ -190,6 +210,43 @@ Example
 	::
 
 		fiftyonedegrees.set_properties("IsMobile,BrowserName");
+
+$Function VOID set_web_bot_auth_clock_skew(PRIV_VCL, INT seconds)
+
+Description
+	Sets the seconds that the created time of a Web Bot Auth signature can
+	be ahead of this server's clock, and the expires time behind it. The
+	value is from 0 to 31536000, and is 60 by default. Call it in vcl_init
+	before start. In vcl_init any other value stops the VCL from loading.
+Example
+	::
+
+		fiftyonedegrees.set_web_bot_auth_clock_skew(30);
+
+$Function VOID set_web_bot_auth_max_lifetime(PRIV_VCL, INT seconds)
+
+Description
+	Sets the longest time in seconds from the created time of a Web Bot
+	Auth signature to its expires time. A signature valid for longer gives
+	AgentSignatureReason as Expired. The value is from 0 to 31536000, and
+	is 0 by default, which is no limit. Call it in vcl_init before start.
+	In vcl_init any other value stops the VCL from loading.
+Example
+	::
+
+		fiftyonedegrees.set_web_bot_auth_max_lifetime(86400);
+
+$Function VOID set_web_bot_auth_older_signature_agent(PRIV_VCL, STRING allow)
+
+Description
+	Sets whether a Signature-Agent header that is one quoted string, as
+	earlier drafts of Web Bot Auth had it, is read. The value is "YES" or
+	"NO", and is "YES" by default. Call it in vcl_init before start. In
+	vcl_init any other value stops the VCL from loading.
+Example
+	::
+
+		fiftyonedegrees.set_web_bot_auth_older_signature_agent("NO");
 
 $Function VOID set_delimiter(PRIV_VCL, STRING delimiter)
 

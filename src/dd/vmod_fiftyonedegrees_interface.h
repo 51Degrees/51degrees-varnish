@@ -67,6 +67,10 @@ typedef struct vmodfod_state_t {
 	vmodfod_config_bool allowUnmatched; /**< Allow unmatched results. */
 	vmodfod_config_bool usePerformanceGraph; /**< Use performance optimized graph. */
 	vmodfod_config_bool usePredictiveGraph; /**< Use predictive optimized graph. */
+	WebBotAuthOptions signatureSettings; /**< The Web Bot Auth settings, which the next start
+											in vcl_init takes. */
+	WebBotAuthOptions signatureOptions; /**< The Web Bot Auth settings start took, which
+										   requests read. */
 	char *performanceProfile; /**< The performance profile name, owned by the state. */
 	char *requiredProperties; /**< The required properties, owned by the state, or NULL for
 								 every property. */
@@ -105,5 +109,7 @@ ResultsHash *OBTAIN_RESULTS_FROM_AVAILABLE_HEADERS(
 	const struct vrt_ctx *ctx,
 	ResourceManager *manager,
 	Exception *exception);
+
+void *ALLOCATE_HEADER(size_t size);
 
 #endif

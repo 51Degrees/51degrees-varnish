@@ -29,6 +29,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <stdbool.h>
+#include <time.h>
 
 #include "cache/cache.h"
 #include "vcl.h"
@@ -193,6 +194,8 @@ int VMODFOD_EVENT(init_function)(
 			return (-1);
 		}
 		state->status = NOT_SET;
+		state->signatureSettings = WebBotAuthDefaultOptions;
+		state->signatureOptions = WebBotAuthDefaultOptions;
 		state->refs = 1;
 		priv->priv = state;
 		VMODFOD_PRIV_SET_FREE(priv, stateFree);
@@ -724,6 +727,105 @@ void vmod_set_max_concurrency(
 }
 
 /**
+ * Set a period of the Web Bot Auth settings. A period that cannot be used
+ * fails the VCL method that set it, so in vcl_init the VCL does not load.
+ * @param ctx the context
+ * @param state the state of the module for the VCL
+ * @param name the name of the VCL function, for the message
+ * @param period the period in the settings of the state to set
+ * @param seconds the value VCL passes
+ */
+static void setSignaturePeriod(
+	const struct vrt_ctx *ctx,
+	vmodfod_state *state,
+	const char *name,
+	int64_t *period,
+	VCL_INT seconds)
+{
+	int64_t previous = *period;
+	*period = seconds;
+	if (WebBotAuthOptionsCheck(&state->signatureSettings) == false) {
+		*period = previous;
+		VRT_fail(ctx,
+			"vmod_fiftyonedegrees: %s needs a number of seconds from 0 to %d, "
+			"and was given %jd.",
+			name,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_MAX_PERIOD_SECONDS,
+			(intmax_t)seconds);
+	}
+}
+
+/**
+ * VMOD Function
+ * Set how far the created and expires times of a Web Bot Auth signature can
+ * be from the time of this server's clock.
+ * @param ctx the context
+ * @param priv the private memory pointer for the VCL
+ * @param seconds the tolerance in seconds
+ */
+void vmod_set_web_bot_auth_clock_skew(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
+	VCL_INT seconds)
+{
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
+	setSignaturePeriod(
+		ctx,
+		state,
+		"set_web_bot_auth_clock_skew",
+		&state->signatureSettings.clockSkewSeconds,
+		seconds);
+}
+
+/**
+ * VMOD Function
+ * Set the longest time from created to expires of a Web Bot Auth signature.
+ * @param ctx the context
+ * @param priv the private memory pointer for the VCL
+ * @param seconds the longest time in seconds, or 0 for no limit
+ */
+void vmod_set_web_bot_auth_max_lifetime(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
+	VCL_INT seconds)
+{
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
+	setSignaturePeriod(
+		ctx,
+		state,
+		"set_web_bot_auth_max_lifetime",
+		&state->signatureSettings.maxLifetimeSeconds,
+		seconds);
+}
+
+/**
+ * VMOD Function
+ * Set whether a Signature-Agent header that is one quoted string, as earlier
+ * drafts of Web Bot Auth had it, is read. A value other than YES or NO fails
+ * the VCL method that set it.
+ * @param ctx the context
+ * @param priv the private memory pointer for the VCL
+ * @param allow the indication string (YES/NO)
+ */
+void vmod_set_web_bot_auth_older_signature_agent(
+	const struct vrt_ctx *ctx,
+	struct vmod_priv *priv,
+	VCL_STRING allow)
+{
+	vmodfod_state *state = (vmodfod_state *)priv->priv;
+	if (allow == NULL ||
+		(strcmp(allow, "YES") != 0 && strcmp(allow, "NO") != 0)) {
+		VRT_fail(ctx,
+			"vmod_fiftyonedegrees: set_web_bot_auth_older_signature_agent "
+			"needs YES or NO, and was given \"%s\".",
+			allow == NULL ? "" : allow);
+		return;
+	}
+	state->signatureSettings.allowOlderSignatureAgent =
+		VMODFOD_GET_BOOL(allow);
+}
+
+/**
  * Method used to log the exception message to the standard error
  * @param exception the exception
  */
@@ -827,6 +929,9 @@ static void initConfig(vmodfod_state *state)
 		config->nodes.concurrency = state->maxConcurrency.value;
 		config->profileOffsets.concurrency = state->maxConcurrency.value;
 	}
+
+	// Each setting was checked when it was made.
+	state->signatureOptions = state->signatureSettings;
 }
 
 static const char* skipComponentName(const char *headerName)
@@ -900,6 +1005,45 @@ static void startFailed(
 	}
 }
 
+/** The characters between the names set_properties takes. */
+#define VMODFOD_REQUIRED_SEPARATORS ", \t"
+
+/**
+ * Whether a list of properties names one that the signature headers of a
+ * request give, being an AgentSignature property or IsCrawler. The data file
+ * does not need to have it.
+ * @param names the list, or NULL
+ * @return true if the list names one
+ */
+static bool namesSignatureProperty(const char *names)
+{
+	bool found = false;
+	char *copy, *name, *next = NULL;
+	if (names == NULL) {
+		return false;
+	}
+	copy = strdup(names);
+	if (copy == NULL) {
+		return false;
+	}
+	for (name = strtok_r(copy, VMODFOD_REQUIRED_SEPARATORS, &next);
+		name != NULL && found == false;
+		name = strtok_r(NULL, VMODFOD_REQUIRED_SEPARATORS, &next)) {
+		found = WebBotAuthGetPropertyFromName(name) !=
+				FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_UNKNOWN ||
+			StringCompare(name, FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY) == 0;
+	}
+	free(copy);
+	return found;
+}
+
+/**
+ * The name to initialise a data set with where every property named comes from
+ * the signature headers. The device id is not a property of the data file, so
+ * the data set then has no properties, as none of its own were named.
+ */
+#define VMODFOD_NO_PROPERTIES "DeviceId"
+
 /**
  * VMOD Function
  * Start the 51Degrees module using the data file provided. In vcl_init, or
@@ -963,6 +1107,17 @@ void vmod_start(
 		&properties,
 		filePath,
 		exception);
+	if (status == REQ_PROP_NOT_PRESENT &&
+		namesSignatureProperty(state->requiredProperties)) {
+		EXCEPTION_CLEAR;
+		properties.string = VMODFOD_NO_PROPERTIES;
+		status = HashInitManagerFromFile(
+			&state->manager,
+			&state->config,
+			&properties,
+			filePath,
+			exception);
+	}
 	if (status != SUCCESS) {
 		// The library gives a failure in the exception as the status too.
 		startFailed(ctx, status, filePath);
@@ -1289,14 +1444,455 @@ static bool evaluateAll(ResultsHash *results) {
 }
 
 /**
+ * Get the value of a header line, if the line is the header named.
+ * @param hp the request or response the line is in
+ * @param index the index of the line in hp
+ * @param headerName the name of the header
+ * @param length the length of the name
+ * @return the value without the white space before it, or NULL if the line is
+ * another header
+ */
+static char *getHeaderValueAt(
+	const struct http *hp,
+	int index,
+	const char *headerName,
+	size_t length)
+{
+	char *value = (char *)hp->hd[index].b;
+	if (value == NULL ||
+		StringCompareLength(value, headerName, length) != 0 ||
+		value[length] != ':') {
+		return NULL;
+	}
+	value += length + 1;
+	while (*value == ' ' || *value == '\t') {
+		value++;
+	}
+	return value;
+}
+
+/** The name of the header that holds the signatures of a request. */
+#define VMODFOD_SIGNATURE "Signature"
+/** The name of the header that says what each signature covers. */
+#define VMODFOD_SIGNATURE_INPUT "Signature-Input"
+/** The name of the header that says who made each signature. */
+#define VMODFOD_SIGNATURE_AGENT "Signature-Agent"
+/** The name of the header that says which host the request is for. */
+#define VMODFOD_HOST "Host"
+/** What joins the lines of a header sent on more than one. */
+#define VMODFOD_LINE_SEPARATOR ", "
+/** The number of headers whose lines are joined to read a signature. */
+#define VMODFOD_SIGNATURE_HEADERS 3
+
+/**
+ * What the headers of a request say about its Web Bot Auth signature. Set it
+ * up with initSignature. The headers are read by getSignature the first time a
+ * property needs them, and freeSignature frees what that took.
+ */
+typedef struct vmodfod_signature_t {
+	const struct vrt_ctx *ctx; /**< The context the request is in */
+	const WebBotAuthOptions *options; /**< The settings the VCL started with */
+	bool read; /**< Whether the headers have been read */
+	bool failed; /**< Whether there was not enough memory to read them */
+	WebBotAuthResult result; /**< What they say. Its text is part of the
+							 headers, or of the copies in joined. */
+	char *joined[VMODFOD_SIGNATURE_HEADERS]; /**< Copies of the headers sent
+											 on more than one line */
+	int joinedCount; /**< Number of copies */
+} vmodfod_signature;
+
+/**
+ * Set up a signature to be read when a property needs it.
+ * @param signature the signature to set up
+ * @param ctx the context
+ * @param state the state whose data set and settings the VCL uses
+ */
+static void initSignature(
+	vmodfod_signature *signature,
+	const struct vrt_ctx *ctx,
+	const vmodfod_state *state)
+{
+	signature->ctx = ctx;
+	signature->options = &state->signatureOptions;
+	signature->read = false;
+	signature->failed = false;
+	signature->joinedCount = 0;
+}
+
+/**
+ * Free what reading a signature took.
+ * @param signature the signature
+ */
+static void freeSignature(vmodfod_signature *signature)
+{
+	while (signature->joinedCount > 0) {
+		free(signature->joined[--signature->joinedCount]);
+	}
+}
+
+/**
+ * Get the headers the signature is read from, as VCL has left them. On the
+ * backend side these are the headers of the request to the backend, which
+ * Varnish copies from those of the client. There are none in vcl_init.
+ * @param ctx the context
+ * @return the headers, or NULL if there is no request
+ */
+static const struct http *getSignatureHeaders(const struct vrt_ctx *ctx)
+{
+	return ctx->http_req != NULL ? ctx->http_req : ctx->http_bereq;
+}
+
+/**
+ * Find the next line of a header.
+ * @param hp the request
+ * @param index the index of the line to start at, moved past the line found
+ * @param headerName the name of the header
+ * @param line set to the value without the spaces and tabs around it
+ * @return true if there is such a line
+ */
+static bool nextHeaderLine(
+	const struct http *hp,
+	int *index,
+	const char *headerName,
+	WebBotAuthField *line)
+{
+	const size_t nameLength = strlen(headerName);
+	const char *value, *end;
+	while (*index < hp->nhd) {
+		value = getHeaderValueAt(hp, *index, headerName, nameLength);
+		end = hp->hd[(*index)++].e;
+		if (value != NULL) {
+			while (end > value && (end[-1] == ' ' || end[-1] == '\t')) {
+				end--;
+			}
+			line->text = value;
+			line->length = (size_t)(end - value);
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Measure a header as one value. The lines of a header sent on more than one
+ * are joined with a comma and a space in the order they came, as RFC 9110
+ * section 5.2 says. An empty line is a value too, so it keeps its comma, and a
+ * value with a leading, trailing, or double comma can't be read, by RFC 9651
+ * section 4.2.2. A header whose whole value is empty is the same as none, as
+ * RFC 9651 section 3.2 has no header for an empty Dictionary. Nothing is
+ * allocated.
+ * @param hp the request
+ * @param headerName the name of the header
+ * @param field set to the length of the whole value and the text of the first
+ * line, which is the whole value where there is only one. The text is NULL if
+ * the request does not have the header, or has it with no value.
+ * @return the number of lines
+ */
+static int measureHeader(
+	const struct http *hp,
+	const char *headerName,
+	WebBotAuthField *field)
+{
+	WebBotAuthField line;
+	int index = HTTP_HDR_FIRST, lines = 0;
+	field->text = NULL;
+	field->length = 0;
+	while (nextHeaderLine(hp, &index, headerName, &line)) {
+		if (lines == 0) {
+			field->text = line.text;
+		}
+		else {
+			field->length += sizeof(VMODFOD_LINE_SEPARATOR) - 1;
+		}
+		field->length += line.length;
+		lines++;
+	}
+	if (field->length == 0) {
+		field->text = NULL;
+	}
+	return lines;
+}
+
+/**
+ * Write a header as the one value measureHeader measured.
+ * @param hp the request
+ * @param headerName the name of the header
+ * @param to where to write the value, which gets no null terminator
+ */
+static void writeHeader(const struct http *hp, const char *headerName, char *to)
+{
+	WebBotAuthField line;
+	int index = HTTP_HDR_FIRST;
+	bool first = true;
+	while (nextHeaderLine(hp, &index, headerName, &line)) {
+		if (first == false) {
+			memcpy(to,
+				VMODFOD_LINE_SEPARATOR,
+				sizeof(VMODFOD_LINE_SEPARATOR) - 1);
+			to += sizeof(VMODFOD_LINE_SEPARATOR) - 1;
+		}
+		memcpy(to, line.text, line.length);
+		to += line.length;
+		first = false;
+	}
+}
+
+/**
+ * Read a header as one value. A copy is made only where it is on more than
+ * one line.
+ * @param signature the signature the header is for, which keeps any copy
+ * @param hp the request
+ * @param headerName the name of the header
+ * @param field set to the value, with NULL text if the request does not have
+ * the header
+ * @return false if there was not enough memory
+ */
+static bool readHeader(
+	vmodfod_signature *signature,
+	const struct http *hp,
+	const char *headerName,
+	WebBotAuthField *field)
+{
+	char *copy;
+	if (measureHeader(hp, headerName, field) <= 1) {
+		return true;
+	}
+	copy = (char *)ALLOCATE_HEADER(field->length);
+	if (copy == NULL) {
+		return false;
+	}
+	writeHeader(hp, headerName, copy);
+	signature->joined[signature->joinedCount++] = copy;
+	field->text = copy;
+	return true;
+}
+
+/**
+ * Set a value of the request from a string.
+ * @param field the value to set
+ * @param text the string, or NULL where the request does not have the value
+ */
+static void setField(WebBotAuthField *field, const char *text)
+{
+	field->text = text;
+	field->length = text == NULL ? 0 : strlen(text);
+}
+
+/**
+ * Read the parts of the request other than the signature headers that a
+ * signature can cover. On the client side they are those of the request as it
+ * arrived, so a change VCL makes to them changes no answer.
+ * @param ctx the context
+ * @param request the request to set the parts of
+ */
+static void readRequestLine(
+	const struct vrt_ctx *ctx,
+	WebBotAuthRequest *request)
+{
+	int index = HTTP_HDR_FIRST;
+	const char *mark;
+	const struct http *hp = vmodfodReceivedRequest(ctx);
+
+	setField(&request->protocol, vmodfodReceivedScheme(ctx));
+	if (hp == NULL) {
+		return;
+	}
+	nextHeaderLine(hp, &index, VMODFOD_HOST, &request->host);
+	setField(&request->method, hp->hd[HTTP_HDR_METHOD].b);
+	setField(&request->path, hp->hd[HTTP_HDR_URL].b);
+	if (request->path.text == NULL) {
+		return;
+	}
+	mark = (const char *)memchr(
+		request->path.text, '?', request->path.length);
+	if (mark == NULL) {
+		// A request with no query has an empty one, as the Pipeline
+		// specification's server.request-query is.
+		setField(&request->query, "");
+	}
+	else {
+		setField(&request->query, mark + 1);
+		request->path.length = (size_t)(mark - request->path.text);
+	}
+}
+
+/**
+ * Get what the headers of the request say about its Web Bot Auth signature,
+ * reading them the first time, so one lookup reads them once however many
+ * properties it gives. No signature is verified and no key directory is
+ * fetched. A request with neither signature header is answered before
+ * anything is read or allocated.
+ * @param signature the signature
+ * @return the answer, or NULL if there was not enough memory for it
+ */
+static const WebBotAuthResult *getSignature(vmodfod_signature *signature)
+{
+	WebBotAuthRequest request;
+	const struct http *hp = getSignatureHeaders(signature->ctx);
+
+	if (signature->read) {
+		return signature->failed ? NULL : &signature->result;
+	}
+	signature->read = true;
+	memset(&request, 0, sizeof(request));
+	if (hp != NULL) {
+		measureHeader(hp, VMODFOD_SIGNATURE, &request.signature);
+		measureHeader(hp, VMODFOD_SIGNATURE_INPUT, &request.signatureInput);
+	}
+	if (request.signature.text != NULL && request.signatureInput.text != NULL) {
+		if (readHeader(
+				signature,
+				hp,
+				VMODFOD_SIGNATURE,
+				&request.signature) == false ||
+			readHeader(
+				signature,
+				hp,
+				VMODFOD_SIGNATURE_INPUT,
+				&request.signatureInput) == false ||
+			readHeader(
+				signature,
+				hp,
+				VMODFOD_SIGNATURE_AGENT,
+				&request.signatureAgent) == false) {
+			fprintf(stderr,
+				"vmod_fiftyonedegrees: Insufficient memory allocated.\n");
+			signature->failed = true;
+			return NULL;
+		}
+		readRequestLine(signature->ctx, &request);
+	}
+	else {
+		// One header without the other is malformed whatever it holds, so
+		// its lines are not joined.
+		request.signature.length = 0;
+		request.signatureInput.length = 0;
+	}
+
+	EXCEPTION_CREATE;
+	WebBotAuthEvaluate(
+		&request,
+		signature->options,
+		(int64_t)time(NULL),
+		&signature->result,
+		exception);
+	if (EXCEPTION_FAILED) {
+		logExceptionMessage(exception);
+	}
+	return &signature->result;
+}
+
+/**
+ * Record why the request gives no value for a property, as a Debug record in
+ * the Varnish log. There is no log in vcl_init, so nothing is recorded there.
+ * @param ctx the context
+ * @param name the name of the property
+ * @param message why there is no value
+ */
+static void logNoValue(
+	const struct vrt_ctx *ctx,
+	const char *name,
+	const char *message)
+{
+	if (ctx->vsl != NULL) {
+		VSLb(ctx->vsl,
+			SLT_Debug,
+			"vmod_fiftyonedegrees: %s has no value: %s",
+			name,
+			message);
+	}
+}
+
+/**
+ * Write what is given for a property that is not available, being one the
+ * module does not have, or an AgentSignature property that the request gives
+ * no value for. This is the one place that says what that looks like.
+ * @param p pointer to the point in workspace memory to print to
+ * @param u the length of the available memory to write to
+ * @return the number of characters written, excluding the null terminator.
+ * A result of u or more means the text does not fit.
+ */
+static unsigned writeNotAvailable(char *p, unsigned u)
+{
+	return snprintf(p, u, FIFTYONEDEGREES_PROPERTY_NOT_FOUND);
+}
+
+/**
+ * Get why the request gives no value for an AgentSignature property.
+ * @param signature the signature of the request
+ * @param property the property
+ * @return the message, or NULL if there is a value
+ */
+static const char *getNoSignatureValueMessage(
+	vmodfod_signature *signature,
+	WebBotAuthProperty property)
+{
+	const WebBotAuthResult *result = getSignature(signature);
+	if (result == NULL) {
+		return "There was not enough memory to read the signature headers";
+	}
+	return WebBotAuthNoValueGetMessage(WebBotAuthGetNoValue(result, property));
+}
+
+/**
+ * Write the value of an AgentSignature property, which comes from the headers
+ * of the request and not from the data file. Why there is no value goes to the
+ * log.
+ * @param signature the signature of the request
+ * @param property the property
+ * @param p pointer to the point in workspace memory to print the value
+ * @param u the length of the available memory to write to
+ * @param written set to the number of characters written, excluding the null
+ * terminator. A result of u or more means the value does not fit.
+ * @return false if there is no value, where nothing is written
+ */
+static bool writeSignatureValue(
+	vmodfod_signature *signature,
+	WebBotAuthProperty property,
+	char *p,
+	unsigned u,
+	unsigned *written)
+{
+	bool hasValue;
+	const char *message = getNoSignatureValueMessage(signature, property);
+	if (message != NULL) {
+		logNoValue(
+			signature->ctx,
+			WebBotAuthGetPropertyName(property),
+			message);
+		return false;
+	}
+	*written = (unsigned)WebBotAuthGetValueString(
+		getSignature(signature),
+		property,
+		p,
+		u,
+		&hasValue);
+	return true;
+}
+
+/**
+ * Whether the request carries a Web Bot Auth signature, being a Signature and
+ * a Signature-Input header with at least one signature tagged web-bot-auth,
+ * whether or not it would verify.
+ * @param signature the signature of the request
+ * @return true if the request carries one
+ */
+static bool carriesSignature(vmodfod_signature *signature)
+{
+	const WebBotAuthResult *result = getSignature(signature);
+	return result != NULL && result->carriesSignature;
+}
+
+/**
  * Write the values for the required property to the workspace memory.
  * @param results the results to get the values from
  * @param requiredPropertyName name of the required property
  * @param p pointer to the point in workspace memory to print the values
  * @param u the length of the available memory to write to
- * @param webBotAuth true where the request carries a Web Bot Auth signature,
- * which makes IsCrawler True whatever the results say, and whether or not the
- * data set has the property
+ * @param signature the signature of the request, which gives the AgentSignature
+ * properties, and makes IsCrawler True where the request carries a Web Bot Auth
+ * signature, whatever the results say and whether or not the data set has it
  * @return the number of characters written, excluding the null terminator.
  * A result of u or more means the value does not fit.
  */
@@ -1305,16 +1901,26 @@ unsigned getValue(
 	char *requiredPropertyName,
 	char *p,
 	unsigned u,
-	bool webBotAuth)
+	vmodfod_signature *signature)
 {
 	int i;
 	unsigned v;
 	char *currentPropertyName;
 	bool found = false;
+	WebBotAuthProperty signatureProperty =
+		WebBotAuthGetPropertyFromName(requiredPropertyName);
 
-	if (webBotAuth && StringCompare(
+	if (signatureProperty != FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_UNKNOWN)
+	{
+		if (writeSignatureValue(
+			signature, signatureProperty, p, u, &v) == false) {
+			v = writeNotAvailable(p, u);
+		}
+	}
+	else if (StringCompare(
 		requiredPropertyName,
-		FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY) == 0)
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY) == 0 &&
+		carriesSignature(signature))
 	{
 		v = snprintf(p, u, "%s", FIFTYONE_DEGREES_WEB_BOT_AUTH_VALUE);
 	}
@@ -1409,7 +2015,7 @@ unsigned getValue(
 		}
 		if (!found)
 			// Property was not found, so set value accordingly.
-			v = snprintf(p, u, FIFTYONEDEGREES_PROPERTY_NOT_FOUND);
+			v = writeNotAvailable(p, u);
 	}
 	return v;
 }
@@ -1422,7 +2028,7 @@ unsigned getValue(
  * @param propertiesArray the array of property names to write the values of
  * @param propertiesCount the number of properties in the array
  * @param delimiter the string to write between the values of properties
- * @param webBotAuth true where the request carries a Web Bot Auth signature
+ * @param signature the signature of the request
  * @return the number of characters written, excluding the null terminator,
  * or u if the values do not fit
  */
@@ -1433,7 +2039,7 @@ static unsigned printValuesToWorkspace(
 	char **propertiesArray,
 	int propertiesCount,
 	const char *delimiter,
-	bool webBotAuth)
+	vmodfod_signature *signature)
 {
 	int i;
 	unsigned v = 0;
@@ -1456,7 +2062,7 @@ static unsigned printValuesToWorkspace(
 			propertiesArray[i],
 			p + v,
 			u - v,
-			webBotAuth);
+			signature);
 		if (v >= u) {
 			// No space left for the rest of the values.
 			return u;
@@ -1464,142 +2070,6 @@ static unsigned printValuesToWorkspace(
 	}
 
 	return v;
-}
-
-/**
- * Get the value of a header line, if the line is the header named.
- * @param hp the request or response the line is in
- * @param index the index of the line in hp
- * @param headerName the name of the header
- * @param length the length of the name
- * @return the value without the white space before it, or NULL if the line is
- * another header
- */
-static char *getHeaderValueAt(
-	const struct http *hp,
-	int index,
-	const char *headerName,
-	size_t length)
-{
-	char *value = (char *)hp->hd[index].b;
-	if (value == NULL ||
-		StringCompareLength(value, headerName, length) != 0 ||
-		value[length] != ':') {
-		return NULL;
-	}
-	value += length + 1;
-	while (*value == ' ' || *value == '\t') {
-		value++;
-	}
-	return value;
-}
-
-/** The name of the header that holds the signatures of a request. */
-#define VMODFOD_SIGNATURE "Signature"
-/** The name of the header that says what each signature covers. */
-#define VMODFOD_SIGNATURE_INPUT "Signature-Input"
-
-/**
- * Get the value of a request header as one field. A header sent on more than
- * one line has the values of its lines joined with a comma, as RFC 9110
- * section 5.3 combines them, which RFC 8941 section 4.2 also reads.
- * @param req the request
- * @param headerName the name of the header
- * @param joined set to a copy to free where the header is on more than one
- * line, otherwise to NULL
- * @return the value, or NULL if the request does not have the header or there
- * is not enough memory to join its lines
- */
-static const char *getHeaderField(
-	const struct http *req,
-	const char *headerName,
-	char **joined)
-{
-	size_t nameLength = strlen(headerName), length = 0, valueLength;
-	const char *first = NULL;
-	char *value, *to;
-	int i, lines = 0;
-
-	*joined = NULL;
-	for (i = HTTP_HDR_FIRST; i < req->nhd; i++) {
-		value = getHeaderValueAt(req, i, headerName, nameLength);
-		if (value != NULL) {
-			if (first == NULL) {
-				first = value;
-			}
-			length += strlen(value);
-			lines++;
-		}
-	}
-	if (lines <= 1) {
-		return first;
-	}
-
-	// Each line after the first adds a comma and a space before its value.
-	*joined = (char *)malloc(length + (size_t)(lines - 1) * 2 + 1);
-	if (*joined == NULL) {
-		fprintf(stderr, "vmod_fiftyonedegrees: Insufficient memory allocated.\n");
-		return NULL;
-	}
-	to = *joined;
-	for (i = HTTP_HDR_FIRST; i < req->nhd; i++) {
-		value = getHeaderValueAt(req, i, headerName, nameLength);
-		if (value != NULL) {
-			if (to != *joined) {
-				*to++ = ',';
-				*to++ = ' ';
-			}
-			valueLength = strlen(value);
-			memcpy(to, value, valueLength);
-			to += valueLength;
-		}
-	}
-	*to = '\0';
-	return *joined;
-}
-
-/**
- * Check whether the request carries a Web Bot Auth signature, being a
- * Signature and a Signature-Input header with at least one signature tagged
- * web-bot-auth, whether or not it would verify. Nothing is verified and
- * nothing is fetched.
- * @param ctx the context
- * @return true if the request carries a Web Bot Auth signature
- */
-static bool carriesWebBotAuth(const struct vrt_ctx *ctx)
-{
-	char *joinedSignature, *joinedInput;
-	const char *signature, *input;
-	bool result = false;
-
-	// There is no client request in vcl_init or on the backend side.
-	if (ctx->http_req == NULL) {
-		return false;
-	}
-	signature = getHeaderField(
-		ctx->http_req,
-		VMODFOD_SIGNATURE,
-		&joinedSignature);
-	input = getHeaderField(
-		ctx->http_req,
-		VMODFOD_SIGNATURE_INPUT,
-		&joinedInput);
-	if (signature != NULL && input != NULL) {
-		EXCEPTION_CREATE;
-		result = WebBotAuthHasSignature(
-			signature,
-			strlen(signature),
-			input,
-			strlen(input),
-			exception);
-		if (EXCEPTION_FAILED) {
-			logExceptionMessage(exception);
-			result = false;
-		}
-	}
-	free(joinedSignature);
-	free(joinedInput);
-	return result;
 }
 
 /**
@@ -1630,15 +2100,11 @@ VCL_STRING vmod_match_single(
 	char **propertiesArray;
 	char *returnString;
 
-	bool webBotAuth;
+	vmodfod_signature signature;
 	vmodfod_state *state = getStarted(ctx, priv);
 	if (state == NULL) {
 		return (NULL);
 	}
-
-	// Whether the request carries a Web Bot Auth signature, which makes
-	// IsCrawler True.
-	webBotAuth = carriesWebBotAuth(ctx);
 
 	// Reserve some workspace.
 	u = vmodfodReserve(ctx->ws, &p);
@@ -1685,6 +2151,7 @@ VCL_STRING vmod_match_single(
 
 	// Only the User-Agent given is matched, but a Web Bot Auth signature
 	// belongs to the request, so it counts here as it does for every lookup.
+	initSignature(&signature, ctx, state);
 	v += printValuesToWorkspace(
 		p + v,
 		u - v,
@@ -1692,7 +2159,8 @@ VCL_STRING vmod_match_single(
 		propertiesArray,
 		propertiesCount,
 		getDelimiter(priv, state),
-		webBotAuth);
+		&signature);
+	freeSignature(&signature);
 	// Skip over the null terminator
 	v++;
 
@@ -2119,6 +2587,7 @@ ResultsHash *obtainResultsFromAvailableHeaders(
  * Write the values of the requested properties to the workspace, and free the
  * results.
  * @param ctx the context
+ * @param state the state whose data set and settings the VCL uses
  * @param delimiter the delimiter the values are joined with
  * @param propertyInputString the list of property names to return the values
  * @param results the results of the match, or NULL if they could not be created
@@ -2127,12 +2596,13 @@ ResultsHash *obtainResultsFromAvailableHeaders(
  */
 static VCL_STRING printMatch(
 	const struct vrt_ctx *ctx,
+	const vmodfod_state *state,
 	const char *delimiter,
 	VCL_STRING propertyInputString,
 	ResultsHash *results,
 	Exception *exception)
 {
-	bool webBotAuth;
+	vmodfod_signature signature;
 	// The pointer in workspace memory to print to.
 	char *p;
 	// The length of memory reserved, and the length that has been
@@ -2154,10 +2624,6 @@ static VCL_STRING printMatch(
 		return (NULL);
 	}
 
-	// Whether the request carries a Web Bot Auth signature, which makes
-	// IsCrawler True.
-	webBotAuth = carriesWebBotAuth(ctx);
-
 	// Reserve some workspace.
 	u = vmodfodReserve(ctx->ws, &p);
 
@@ -2176,6 +2642,7 @@ static VCL_STRING printMatch(
 	returnString = p + v;
 
 	// Print the values to the workspace memory that has been reserved.
+	initSignature(&signature, ctx, state);
 	v += printValuesToWorkspace(
 		p + v,
 		u - v,
@@ -2183,7 +2650,8 @@ static VCL_STRING printMatch(
 		propertiesArray,
 		propertiesCount,
 		delimiter,
-		webBotAuth);
+		&signature);
+	freeSignature(&signature);
 
 	// Skip over the null terminator.
 	v++;
@@ -2230,6 +2698,7 @@ VCL_STRING vmod_match_all(
 		exception);
 	return printMatch(
 		ctx,
+		state,
 		getDelimiter(priv, state),
 		propertyInputString,
 		results,
@@ -2265,6 +2734,7 @@ VCL_STRING vmod_match_ua_client_hints(
 		exception);
 	return printMatch(
 		ctx,
+		state,
 		getDelimiter(a->arg1, state),
 		a->properties,
 		results,
@@ -2279,8 +2749,9 @@ VCL_STRING vmod_match_ua_client_hints(
 
 /**
  * Write the value of a JavaScript property to the workspace, and free the
- * results.
+ * results. An AgentSignature property is written the same way.
  * @param ctx the context
+ * @param state the state whose data set and settings the VCL uses
  * @param property the name of the property
  * @param results the results of the match, or NULL if they could not be created
  * @param exception the exception from the match
@@ -2289,6 +2760,7 @@ VCL_STRING vmod_match_ua_client_hints(
  */
 static VCL_STRING printJavascript(
 	const struct vrt_ctx *ctx,
+	const vmodfod_state *state,
 	VCL_STRING property,
 	ResultsHash *results,
 	Exception *exception)
@@ -2299,6 +2771,8 @@ static VCL_STRING printJavascript(
 	// printed respectively.
 	unsigned u, v = 0;
 	int i;
+	vmodfod_signature signature;
+	WebBotAuthProperty signatureProperty;
 
 	if (results == NULL) {
 		fprintf(stderr, "vmod_fiftyonedegrees: Insufficient memory allocated.\n");
@@ -2313,7 +2787,15 @@ static VCL_STRING printJavascript(
 	// Reserve some workspace.
 	u = vmodfodReserve(ctx->ws, &p);
 
-	if (property != NULL) {
+	signatureProperty = property == NULL ?
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_UNKNOWN :
+		WebBotAuthGetPropertyFromName(property);
+	if (signatureProperty != FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_UNKNOWN) {
+		initSignature(&signature, ctx, state);
+		writeSignatureValue(&signature, signatureProperty, p, u, &v);
+		freeSignature(&signature);
+	}
+	else if (property != NULL) {
 		for (i = 0; i < getRequiredPropertyCount(results); i++) {
 			if (StringCompare(getRequiredPropertyName(results, i), property) == 0) {
 				v = writeValue(
@@ -2370,7 +2852,7 @@ VCL_STRING vmod_get_javascript_all(
 		ctx,
 		&state->manager,
 		exception);
-	return printJavascript(ctx, property, results, exception);
+	return printJavascript(ctx, state, property, results, exception);
 }
 
 /**
@@ -2403,7 +2885,7 @@ VCL_STRING vmod_get_javascript_single(
 			userAgent == NULL ? 0 : strlen(userAgent),
 			exception);
 	}
-	return printJavascript(ctx, property, results, exception);
+	return printJavascript(ctx, state, property, results, exception);
 }
 
 /** The value of a SetHeader property that asks for nothing. */
@@ -2726,6 +3208,64 @@ void vmod_set_resp_headers(const struct vrt_ctx *ctx, struct vmod_priv *priv)
 }
 
 /**
+ * Write the headers that give the AgentSignature properties and a Web Bot
+ * Auth signature's IsCrawler to the list evidence_used returns. A request with
+ * neither a Signature nor a Signature-Input header gives the same answer
+ * whatever its other headers are, so nothing is written for it.
+ * @param ctx the context
+ * @param p pointer to the point in workspace memory to print to
+ * @param u the length of the available memory to write to
+ * @param first whether the list is empty so far
+ * @return the number of characters written, excluding the null terminator.
+ * A result of u or more means they do not fit.
+ */
+static unsigned printSignatureEvidence(
+	const struct vrt_ctx *ctx,
+	char *p,
+	unsigned u,
+	bool first)
+{
+	static const char * const names[] = {
+		VMODFOD_SIGNATURE,
+		VMODFOD_SIGNATURE_INPUT,
+		VMODFOD_SIGNATURE_AGENT,
+		VMODFOD_HOST
+	};
+	const struct http *hp = getSignatureHeaders(ctx);
+	WebBotAuthField field, input;
+	unsigned v = 0;
+	size_t i;
+	if (hp == NULL) {
+		return 0;
+	}
+	measureHeader(hp, VMODFOD_SIGNATURE, &field);
+	measureHeader(hp, VMODFOD_SIGNATURE_INPUT, &input);
+	if (field.text == NULL && input.text == NULL) {
+		return 0;
+	}
+	for (i = 0; i < sizeof(names) / sizeof(names[0]) && v < u; i++) {
+		if (strcmp(names[i], VMODFOD_HOST) == 0) {
+			// The host is read from the request as it arrived.
+			hp = vmodfodReceivedRequest(ctx);
+		}
+		measureHeader(hp, names[i], &field);
+		if (field.text == NULL) {
+			continue;
+		}
+		v += snprintf(p + v, u - v, "%s'%s':'", first ? "" : ",", names[i]);
+		first = false;
+		if (v >= u || field.length >= u - v) {
+			// No space left for the value.
+			return u;
+		}
+		writeHeader(hp, names[i], p + v);
+		v += (unsigned)field.length;
+		v += snprintf(p + v, u - v, "'");
+	}
+	return v;
+}
+
+/**
  * VMOD Function
  * Gets a list of evidence from the request which will be used by the
  * match_all function, formatted as a JSON string
@@ -2797,6 +3337,13 @@ VCL_STRING vmod_evidence_used(
 			prefix,
 			(const char *)pair->item.key,
 			(const char *)pair->item.value);
+	}
+	if (v < u) {
+		v += printSignatureEvidence(
+			ctx,
+			p + v,
+			u - v,
+			evidence.pairs->count == 0);
 	}
 
 	freeEvidence(&evidence);

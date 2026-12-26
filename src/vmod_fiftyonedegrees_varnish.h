@@ -134,4 +134,79 @@ static inline unsigned vmodfodValueLength(char *p, unsigned u, size_t count)
 	return (unsigned)(end - p);
 }
 
+/** The TLV of the PROXY protocol, version 2, that says how TLS was used. */
+#define VMODFOD_PROXY_TLV_SSL 0x20
+/** The bit of its first byte that says the client connected with TLS. */
+#define VMODFOD_PROXY_CLIENT_SSL 0x01
+
+/**
+ * Finds a TLV of the PROXY protocol header of a connection. varnishd exports
+ * it, as its own proxy VMOD calls it, but no installed header declares it. It
+ * is weak, so a version without it still loads the module.
+ */
+#if VRT_MAJOR_VERSION >= 12U
+int VPX_tlv(const struct req *req, int tlv, const void **dst, int *len)
+	__attribute__((weak));
+typedef const void *vmodfodTlv;
+#else
+int VPX_tlv(const struct req *req, int tlv, void **dst, int *len)
+	__attribute__((weak));
+typedef void *vmodfodTlv;
+#endif
+
+/**
+ * Get the request as the client sent it, before VCL changed it. An ESI
+ * include is part of the request for the page that has it, so that is the
+ * request given. On the backend side it is the request to the backend.
+ * @param ctx the context
+ * @return the request, or NULL if there is none
+ */
+static inline const struct http *vmodfodReceivedRequest(
+	const struct vrt_ctx *ctx)
+{
+	if (ctx->req == NULL) {
+		return ctx->http_bereq;
+	}
+#ifdef IS_TOPREQ
+	return ctx->req->top->topreq->http0;
+#else
+	return ctx->req->top->http0;
+#endif
+}
+
+/**
+ * Get the scheme of the connection the request arrived on. Varnish Cache from
+ * version 9.0 can take TLS itself. A connection with the PROXY protocol has the
+ * scheme the PROXY header gives, as the connection it describes is the one the
+ * client made. The address of the client is then kept apart from that of the
+ * proxy, where the two are otherwise one. No header of the request is read.
+ * @param ctx the context
+ * @return http or https, or NULL where it is not known, which is on the backend
+ * side, and where a PROXY header says nothing of TLS
+ */
+static inline const char *vmodfodReceivedScheme(const struct vrt_ctx *ctx)
+{
+	vmodfodTlv tlv = NULL;
+	int length = 0;
+	if (ctx->req == NULL || ctx->req->sp == NULL) {
+		return NULL;
+	}
+#ifdef BSSL_F_ENABLE
+	if (ctx->req->sp->tls != NULL) {
+		return "https";
+	}
+#endif
+	if (ctx->req->sp->sattr[SA_CLIENT_ADDR] ==
+		ctx->req->sp->sattr[SA_REMOTE_ADDR]) {
+		return "http";
+	}
+	if (VPX_tlv != NULL &&
+		VPX_tlv(ctx->req, VMODFOD_PROXY_TLV_SSL, &tlv, &length) == 0 &&
+		length > 0) {
+		return (*(const unsigned char *)tlv & VMODFOD_PROXY_CLIENT_SSL) != 0 ?
+			"https" : "http";
+	}
+	return NULL;
+}
+
 #endif
