@@ -1,0 +1,77 @@
+#
+# This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+# Copyright 2026 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
+# Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+#
+# This Original Work is licensed under the European Union Public Licence (EUPL)
+# v.1.2 and is subject to its terms as set out below.
+#
+# If a copy of the EUPL was not distributed with this file, You can obtain
+# one at https://opensource.org/licenses/EUPL-1.2.
+#
+# The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+# amended by the European Commission) shall be deemed incompatible for
+# the purposes of the Work and the provisions of the compatibility
+# clause in Article 5 of the EUPL shall not apply.
+#
+# If using the Work as, or as part of, a network application, by
+# including the attribution notice(s) required under Article 5 of the EUPL
+# in the end user terms of the application under an appropriate heading,
+# such notice(s) shall fulfill the requirements of that article.
+#
+
+varnishtest "The host is the one the client sent, whatever VCL does to it"
+
+server s1 -repeat 20 {
+	rxreq
+	txresp -body {<html><esi:include src="/part"/></html>}
+} -start
+
+${vcache} v1 -vcl+backend {
+	import vtc;
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_recv {
+		if (req.url == "/page") { return (pass); }
+		unset req.http.host;
+		if (req.url == "/set") { set req.http.host = "other.example"; }
+		return (synth(200));
+	}
+	sub vcl_backend_response {
+		set beresp.do_esi = true;
+	}
+	sub vcl_synth {
+		set resp.http.wba = fiftyonedegrees.match_all("AgentSignature,AgentSignatureReason");
+		set resp.http.evidence = fiftyonedegrees.evidence_used();
+		if (req.url == "/part") {
+			set resp.body = resp.http.wba + " " + regsub(resp.http.evidence, "^.*('Host':'[^']*').*$", "\1");
+			return (deliver);
+		}
+	}
+} -start
+
+client c1 {
+	txreq -url "/unset" -nohost -hdr "Host: sent.example" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";alg="ed25519";nonce="abc";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.wba == "Unverified,DirectoryUnavailable"
+	expect resp.http.evidence ~ "'Host':'sent.example'"
+	txreq -url "/set" -nohost -hdr "Host: sent.example" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";alg="ed25519";nonce="abc";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.evidence ~ "'Host':'sent.example'"
+
+	# An ESI include reads the host its page was sent with.
+	txreq -url "/page" -nohost -hdr "Host: sent.example" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";alg="ed25519";nonce="abc";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.body == "<html>Unverified,DirectoryUnavailable 'Host':'sent.example'</html>"
+} -run
