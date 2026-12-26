@@ -20,26 +20,66 @@
 # such notice(s) shall fulfill the requirements of that article.
 #
 
-varnishtest "A request reads IsCrawler True for each case in web_bot_auth/corpus.json that counts"
+varnishtest "A request reads IsCrawler and the AgentSignature properties as web_bot_auth/corpus.json has them, part 1"
 
 # Written by web_bot_auth/make_vtc.py from web_bot_auth/corpus.json.
 # Change those, not this file.
 
-server s1 -repeat 44 {
+server s1 -repeat 35 {
 	rxreq
 	txresp
 } -start
 
-${vcache} v1 -vcl+backend {
+shell {
+	now=$(date +%s)
+	{
+		echo "sub replace_times {"
+		echo "}"
+	} > "${tmpdir}/times.vcl"
+}
+
+# The longest header needs more workspace than the default.
+${vcache} v1 -arg "-p workspace_client=2m" -vcl+backend {
+	include "${tmpdir}/times.vcl";
 	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
 
 	sub vcl_init {
 		fiftyonedegrees.start("${vmod_fod_datafile}");
 	}
+
+	sub vcl_recv {
+		# Newer versions of varnishtest add this User-Agent to a request that
+		# gives none.
+		if (req.http.user-agent == "c1") {
+			unset req.http.user-agent;
+		}
+		if (req.http.signature-input ~ "<now") {
+			call replace_times;
+		}
+		if (req.http.signature-input ~ "<a[*]66000>") {
+			set req.http.x-long = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+			set req.http.x-long = regsuball(req.http.x-long, "a", "aaaaaaaaaa");
+			set req.http.x-long = regsuball(req.http.x-long, "a", "aaaaaaaaaa");
+			set req.http.x-long = regsuball(req.http.x-long, "a", "aaaaaaaaaa");
+			set req.http.signature-input = regsub(req.http.signature-input, "<a[*]66000>", req.http.x-long);
+			unset req.http.x-long;
+		}
+	}
+
 	sub vcl_deliver {
 		set resp.http.all = fiftyonedegrees.match_all("IsCrawler");
 		set resp.http.hints = fiftyonedegrees.match_ua_client_hints("IsCrawler");
 		set resp.http.single = fiftyonedegrees.match_single(req.http.user-agent, "IsCrawler");
+		set resp.http.wba-status = fiftyonedegrees.match_all("AgentSignature");
+		set resp.http.wba-reason = fiftyonedegrees.match_all("AgentSignatureReason");
+		set resp.http.wba-agent = fiftyonedegrees.match_all("AgentSignatureAgent");
+		set resp.http.wba-key-id = fiftyonedegrees.match_all("AgentSignatureKeyId");
+		set resp.http.wba-algorithm = fiftyonedegrees.match_all("AgentSignatureAlgorithm");
+		set resp.http.wba-created = fiftyonedegrees.match_all("AgentSignatureCreated");
+		set resp.http.wba-expires = fiftyonedegrees.match_all("AgentSignatureExpires");
+		set resp.http.wba-nonce = fiftyonedegrees.match_all("AgentSignatureNonce");
+		set resp.http.hints-reason = fiftyonedegrees.match_ua_client_hints("AgentSignature,AgentSignatureReason");
+		set resp.http.single-reason = fiftyonedegrees.match_single(req.http.user-agent, "AgentSignature,AgentSignatureReason");
 		# What Device Detection gives for the same request with no
 		# signature headers.
 		unset req.http.signature;
@@ -49,7 +89,7 @@ ${vcache} v1 -vcl+backend {
 } -start
 
 client c1 {
-	# verified: A signature that checks out against the agent's key directory. .NET gives Verified, Verified.
+	# verified: A signature that passes every check of the headers.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -60,8 +100,18 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.wba-agent == {https://agent.example}
+	expect resp.http.wba-key-id == {poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U}
+	expect resp.http.wba-algorithm == {ed25519}
+	expect resp.http.wba-created == {2025-01-01T00:00:00+00:00}
+	expect resp.http.wba-expires == {2124-12-08T00:00:00+00:00}
+	expect resp.http.wba-nonce == {parity-nonce}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
 
-	# invalid-expired: A signature that expired in November 2023. .NET gives Invalid, Expired.
+	# invalid-expired: A signature that expired in November 2023.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:kyuupj7vvsKwei1dZI3IvbmW4uw2s3Dm71BET2jasRKsi4w4WcTnlgDCaspHu01U0VzjXriXXLQ56bcbw1FSDw==:} \
@@ -72,8 +122,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Expired}
+	expect resp.http.hints-reason == "Invalid,Expired"
+	expect resp.http.single-reason == "Invalid,Expired"
 
-	# invalid-changed-path: The signed request of verified arriving at a different path. .NET gives Invalid, SignatureMismatch.
+	# invalid-changed-path: The signed request of verified arriving at a different path.
 	txreq -url "/articles/other" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -84,8 +138,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
 
-	# unverified-no-directory: A signature from an agent whose key directory is not found. .NET gives Unverified, DirectoryUnavailable.
+	# unverified-no-directory: The same from another agent.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:fzgAmj9ymY7XbKiSNrib4mFyk+LTryV0yIXdN3SPWv+IqojjP0gUgLkThmAAqOF8miJJ0VZJBAjHSUJjqdlcAA==:} \
@@ -96,8 +154,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
 
-	# timeout: A signature from an agent whose key directory answers after the wait budget. .NET gives Timeout, DirectoryPending.
+	# timeout: The same from a third agent.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:Ny6wNihYaIXCqxTGdRUJ+CXr2FxnNaT1j4cXWj8fQ8WoLd1r77RDTGo1FkmxXtY2inJGwniNKkAgtmh9/hCKAw==:} \
@@ -108,8 +170,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
 
-	# unreadable-signature-agent: The headers of verified with a Signature-Agent header that cannot be read. .NET gives Invalid, Malformed.
+	# unreadable-signature-agent: The headers of verified with a Signature-Agent header that cannot be read.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -120,8 +186,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
 
-	# no-signature-agent: The Signature and Signature-Input headers of verified alone. .NET gives Unverified, NoAgent.
+	# no-signature-agent: The Signature and Signature-Input headers of verified alone.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -131,8 +201,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {NoAgent}
+	expect resp.http.hints-reason == "Unverified,NoAgent"
+	expect resp.http.single-reason == "Unverified,NoAgent"
 
-	# second-signature-tagged: Two signatures, the first tagged other and the second web-bot-auth. .NET gives Verified, Verified.
+	# second-signature-tagged: Two signatures, the first tagged other and the second web-bot-auth.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig0=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -143,8 +217,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
 
-	# repeated-tag-last-tagged: The tag parameter twice, the last web-bot-auth, which RFC 8941 keeps. .NET gives Verified, Verified.
+	# repeated-tag-last-tagged: The tag parameter twice, the last web-bot-auth, which RFC 8941 keeps.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -155,8 +233,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
 
-	# repeated-label-last-tagged: The label twice in Signature-Input, the last tagged web-bot-auth, which RFC 8941 keeps. .NET gives Verified, Verified.
+	# repeated-label-last-tagged: The label twice in Signature-Input, the last tagged web-bot-auth, which RFC 8941 keeps.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -167,8 +249,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
 
-	# spaces: Spaces RFC 8941 allows, after the separators and the members. .NET gives Verified, Verified.
+	# spaces: Spaces RFC 8941 allows, after the separators and the members.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig0=:AAAA:,   sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:  } \
@@ -179,8 +265,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
 
-	# tenth-member-tagged: Ten signatures in each header, only the tenth tagged web-bot-auth. .NET gives Verified, Verified.
+	# tenth-member-tagged: Ten signatures in each header, only the tenth tagged web-bot-auth.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig0=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig1=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig2=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig3=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig4=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig5=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig6=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig7=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig8=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -191,8 +281,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
 
-	# signature-on-two-lines: The Signature header of second-signature-tagged sent on two lines, the tagged signature on the second. .NET gives Verified, Verified.
+	# signature-on-two-lines: The Signature header of second-signature-tagged sent on two lines, the tagged signature on the second.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig0=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:} \
@@ -204,8 +298,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
 
-	# signature-input-on-two-lines: The Signature-Input header of second-signature-tagged sent on two lines, the tagged signature on the second. .NET gives Verified, Verified.
+	# signature-input-on-two-lines: The Signature-Input header of second-signature-tagged sent on two lines, the tagged signature on the second.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig0=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -217,8 +315,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
 
-	# lowercase-names: The headers of verified with their names in lower case. .NET gives Verified, Verified.
+	# lowercase-names: The headers of verified with their names in lower case.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -229,8 +331,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
 
-	# capital-names: The headers of verified with their names in capitals. .NET gives Verified, Verified.
+	# capital-names: The headers of verified with their names in capitals.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {SIGNATURE: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -241,8 +347,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
 
-	# input-member-empty-inner-list-tagged: A Signature-Input member that is an empty Inner List with the tag. .NET gives Invalid, MissingParameter.
+	# input-member-empty-inner-list-tagged: A Signature-Input member that is an empty Inner List with the tag.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -253,8 +363,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {MissingParameter}
+	expect resp.http.hints-reason == "Invalid,MissingParameter"
+	expect resp.http.single-reason == "Invalid,MissingParameter"
 
-	# signature-member-a-short-byte-sequence: A Signature member that is a Byte Sequence that does not verify, which still counts. .NET gives Invalid, SignatureMismatch.
+	# signature-member-a-short-byte-sequence: A Signature member that is a Byte Sequence that does not verify, which still counts.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:AAAA:} \
@@ -265,8 +379,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
 
-	# repeated-component-identifier: A tagged Signature-Input member that names @method twice. RFC 9421 section 2.1 bars that in a signature base, which this check never builds, so the request counts. .NET gives Invalid, UnboundSignature.
+	# repeated-component-identifier: A tagged Signature-Input member that names @method twice. RFC 9421 section 2.1 bars that in a signature base, which this check never builds, so the request counts.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:P1J2y8jcrZRFL1YFQ7GHhTpZvER95OY8SIlsfy6Jg1+u8+lg5/lRmj4vUeT7ADJemh2PP3F4Ni7tS8PZs3o7Ag==:} \
@@ -277,9 +395,12 @@ client c1 {
 	expect resp.http.all == "True"
 	expect resp.http.hints == "True"
 	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
 
-	# signature-member-a-token: A Signature member whose value is a Token, where RFC 9421 section 4.2 makes it a Byte Sequence. .NET gives Invalid, Malformed.
-	# The .NET element differs here, and sets IsCrawler True.
+	# signature-member-a-token: A Signature member whose value is a Token, where RFC 9421 section 4.2 makes it a Byte Sequence.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=abc} \
@@ -290,9 +411,12 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
 
-	# input-member-an-item: A Signature-Input member that is a token with the tag, not an Inner List, which RFC 9421 section 4.1 requires. .NET gives Invalid, Malformed.
-	# The .NET element differs here, and sets IsCrawler True.
+	# input-member-an-item: A Signature-Input member that is a token with the tag, not an Inner List, which RFC 9421 section 4.1 requires.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -303,8 +427,12 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
 
-	# absent: No signature headers, the ordinary case. .NET gives Absent, NoSignature.
+	# absent: No signature headers, the ordinary case.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36}
 	rxresp
@@ -312,8 +440,18 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Absent}
+	expect resp.http.wba-reason == {NoSignature}
+	expect resp.http.wba-agent == {N/A}
+	expect resp.http.wba-key-id == {N/A}
+	expect resp.http.wba-algorithm == {N/A}
+	expect resp.http.wba-created == {N/A}
+	expect resp.http.wba-expires == {N/A}
+	expect resp.http.wba-nonce == {N/A}
+	expect resp.http.hints-reason == "Absent,NoSignature"
+	expect resp.http.single-reason == "Absent,NoSignature"
 
-	# signature-alone: The Signature header of verified alone. .NET gives Invalid, Malformed.
+	# signature-alone: The Signature header of verified alone.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:}
@@ -322,8 +460,18 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.wba-agent == {N/A}
+	expect resp.http.wba-key-id == {N/A}
+	expect resp.http.wba-algorithm == {N/A}
+	expect resp.http.wba-created == {N/A}
+	expect resp.http.wba-expires == {N/A}
+	expect resp.http.wba-nonce == {N/A}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
 
-	# signature-input-alone: The Signature-Input header of verified alone. .NET gives Invalid, Malformed.
+	# signature-input-alone: The Signature-Input header of verified alone.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature-Input: sig1=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="web-bot-auth"}
@@ -332,8 +480,12 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
 
-	# signature-agent-alone: The Signature-Agent header of verified alone. .NET gives Absent, NoSignature.
+	# signature-agent-alone: The Signature-Agent header of verified alone.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature-Agent: agent1="https://agent.example"}
@@ -342,8 +494,12 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Absent}
+	expect resp.http.wba-reason == {NoSignature}
+	expect resp.http.hints-reason == "Absent,NoSignature"
+	expect resp.http.single-reason == "Absent,NoSignature"
 
-	# another-tag: A signature made under a tag other than web-bot-auth. .NET gives Invalid, TagMismatch.
+	# another-tag: A signature made under a tag other than web-bot-auth.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:} \
@@ -354,8 +510,18 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {TagMismatch}
+	expect resp.http.wba-agent == {https://agent.example}
+	expect resp.http.wba-key-id == {N/A}
+	expect resp.http.wba-algorithm == {N/A}
+	expect resp.http.wba-created == {N/A}
+	expect resp.http.wba-expires == {N/A}
+	expect resp.http.wba-nonce == {N/A}
+	expect resp.http.hints-reason == "Invalid,TagMismatch"
+	expect resp.http.single-reason == "Invalid,TagMismatch"
 
-	# no-tag: A signature with no tag. .NET gives Invalid, TagMismatch.
+	# no-tag: A signature with no tag.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:TtYELNnuR1rpW5HEZZtzmL/rKNXOG7s9fDzPpkoMna0Q+fI82AyyHFO6ISUB7EPrnDeE4OHDC9DJsXFgyrjjCg==:} \
@@ -366,8 +532,12 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {TagMismatch}
+	expect resp.http.hints-reason == "Invalid,TagMismatch"
+	expect resp.http.single-reason == "Invalid,TagMismatch"
 
-	# tag-other-case: The tag in capitals, which is another tag. .NET gives Invalid, TagMismatch.
+	# tag-other-case: The tag in capitals, which is another tag.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -378,8 +548,12 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {TagMismatch}
+	expect resp.http.hints-reason == "Invalid,TagMismatch"
+	expect resp.http.single-reason == "Invalid,TagMismatch"
 
-	# unreadable-signature-input: The headers of verified with a Signature-Input header that cannot be read. .NET gives Invalid, Malformed.
+	# unreadable-signature-input: The headers of verified with a Signature-Input header that cannot be read.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -390,8 +564,12 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
 
-	# unreadable-signature: The headers of verified with a trailing comma in Signature, which RFC 8941 refuses. .NET gives Invalid, Malformed.
+	# unreadable-signature: The headers of verified with a trailing comma in Signature, which RFC 8941 refuses.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:,} \
@@ -402,8 +580,12 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
 
-	# tagged-label-not-in-signature: A tagged Signature-Input member whose label is not in Signature. .NET gives Invalid, Malformed.
+	# tagged-label-not-in-signature: A tagged Signature-Input member whose label is not in Signature.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig2=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -414,8 +596,12 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
 
-	# repeated-tag-last-other: The tag parameter twice, the last other, which RFC 8941 keeps. .NET gives Invalid, TagMismatch.
+	# repeated-tag-last-other: The tag parameter twice, the last other, which RFC 8941 keeps.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -426,8 +612,12 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {TagMismatch}
+	expect resp.http.hints-reason == "Invalid,TagMismatch"
+	expect resp.http.single-reason == "Invalid,TagMismatch"
 
-	# repeated-label-last-other: The label twice in Signature-Input, the last tagged other, which RFC 8941 keeps. .NET gives Invalid, TagMismatch.
+	# repeated-label-last-other: The label twice in Signature-Input, the last tagged other, which RFC 8941 keeps.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -438,8 +628,12 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {TagMismatch}
+	expect resp.http.hints-reason == "Invalid,TagMismatch"
+	expect resp.http.single-reason == "Invalid,TagMismatch"
 
-	# capital-label: A label in capitals, which RFC 8941 keys cannot hold. .NET gives Invalid, Malformed.
+	# capital-label: A label in capitals, which RFC 8941 keys cannot hold.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: SIG1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
@@ -450,8 +644,12 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
 
-	# empty-signature: An empty Signature header, which is an empty dictionary. .NET gives Invalid, Malformed.
+	# empty-signature: An empty Signature header, which is an empty dictionary.
 	txreq -url "/articles/varnish" \
 		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
 		-hdr {Signature: } \
@@ -462,114 +660,8 @@ client c1 {
 	expect resp.http.all == resp.http.dd
 	expect resp.http.hints == resp.http.dd
 	expect resp.http.single == resp.http.dd
-
-	# tag-on-a-component: The tag on a covered component rather than on the signature. .NET gives Invalid, TagMismatch.
-	txreq -url "/articles/varnish" \
-		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
-		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
-		-hdr {Signature-Input: sig1=("@authority";tag="web-bot-auth");created=1735689600} \
-		-hdr {Signature-Agent: agent1="https://agent.example"}
-	rxresp
-	expect resp.status == 200
-	expect resp.http.all == resp.http.dd
-	expect resp.http.hints == resp.http.dd
-	expect resp.http.single == resp.http.dd
-
-	# query-string: The headers of verified in the query string, which is not read as headers. .NET gives Absent, NoSignature.
-	txreq -url "/articles/varnish?signature=sig1%3D%3AoUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ%3D%3D%3A&signature-input=sig1%3D%28%22%40authority%22%20%22%40method%22%20%22%40path%22%20%22signature-agent%22%3Bkey%3D%22agent1%22%29%3Bcreated%3D1735689600%3Bexpires%3D4889289600%3Bkeyid%3D%22poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U%22%3Balg%3D%22ed25519%22%3Bnonce%3D%22parity-nonce%22%3Btag%3D%22web-bot-auth%22&signature-agent=agent1%3D%22https%3A%2F%2Fagent.example%22" \
-		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36}
-	rxresp
-	expect resp.status == 200
-	expect resp.http.all == resp.http.dd
-	expect resp.http.hints == resp.http.dd
-	expect resp.http.single == resp.http.dd
-
-	# ten-members-none-tagged: Ten signatures in each header, none tagged web-bot-auth. .NET gives Invalid, TagMismatch.
-	txreq -url "/articles/varnish" \
-		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
-		-hdr {Signature: sig0=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig1=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig2=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig3=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig4=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig5=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig6=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig7=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig8=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:, sig9=:eqL1thz0jszz7jt9L3YRpO6O+EkkpWw7JKSuWYqn/ddcrnkKB2jRMDSn7fc0bBMpipmbvo+kf4mjyY+TUwpLBw==:} \
-		-hdr {Signature-Input: sig0=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="other", sig1=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="other", sig2=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="other", sig3=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="other", sig4=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="other", sig5=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="other", sig6=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="other", sig7=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="other", sig8=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="other", sig9=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="other"} \
-		-hdr {Signature-Agent: agent1="https://agent.example"}
-	rxresp
-	expect resp.status == 200
-	expect resp.http.all == resp.http.dd
-	expect resp.http.hints == resp.http.dd
-	expect resp.http.single == resp.http.dd
-
-	# second-line-unreadable: The headers of verified with a second Signature-Input line that cannot be read, which makes the field unreadable. .NET gives Invalid, Malformed.
-	txreq -url "/articles/varnish" \
-		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
-		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
-		-hdr {Signature-Input: sig1=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="web-bot-auth"} \
-		-hdr {Signature-Input: (} \
-		-hdr {Signature-Agent: agent1="https://agent.example"}
-	rxresp
-	expect resp.status == 200
-	expect resp.http.all == resp.http.dd
-	expect resp.http.hints == resp.http.dd
-	expect resp.http.single == resp.http.dd
-
-	# input-member-a-boolean: A Signature-Input member that is the bare item ?1 with the tag, not an Inner List. .NET gives Invalid, Malformed.
-	# The .NET element differs here, and sets IsCrawler True.
-	txreq -url "/articles/varnish" \
-		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
-		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
-		-hdr {Signature-Input: sig1=?1;tag="web-bot-auth"} \
-		-hdr {Signature-Agent: agent1="https://agent.example"}
-	rxresp
-	expect resp.status == 200
-	expect resp.http.all == resp.http.dd
-	expect resp.http.hints == resp.http.dd
-	expect resp.http.single == resp.http.dd
-
-	# input-member-without-value: A Signature-Input member written with no value, which is the bare item true, with the tag. .NET gives Invalid, Malformed.
-	# The .NET element differs here, and sets IsCrawler True.
-	txreq -url "/articles/varnish" \
-		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
-		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
-		-hdr {Signature-Input: sig1;tag="web-bot-auth"} \
-		-hdr {Signature-Agent: agent1="https://agent.example"}
-	rxresp
-	expect resp.status == 200
-	expect resp.http.all == resp.http.dd
-	expect resp.http.hints == resp.http.dd
-	expect resp.http.single == resp.http.dd
-
-	# input-member-inner-list-untagged: A Signature-Input member that is an Inner List with no tag. .NET gives Invalid, TagMismatch.
-	txreq -url "/articles/varnish" \
-		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
-		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
-		-hdr {Signature-Input: sig1=("@authority");created=1735689600} \
-		-hdr {Signature-Agent: agent1="https://agent.example"}
-	rxresp
-	expect resp.status == 200
-	expect resp.http.all == resp.http.dd
-	expect resp.http.hints == resp.http.dd
-	expect resp.http.single == resp.http.dd
-
-	# token-tag: The tag written as a Token, where RFC 9421 section 2.3 makes it an sf-string. .NET gives Invalid, SignatureMismatch.
-	# The .NET element differs here, and sets IsCrawler True.
-	txreq -url "/articles/varnish" \
-		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
-		-hdr {Signature: sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:} \
-		-hdr {Signature-Input: sig1=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag=web-bot-auth} \
-		-hdr {Signature-Agent: agent1="https://agent.example"}
-	rxresp
-	expect resp.status == 200
-	expect resp.http.all == resp.http.dd
-	expect resp.http.hints == resp.http.dd
-	expect resp.http.single == resp.http.dd
-
-	# signature-member-a-boolean: A Signature member that is the bare item ?1, where RFC 9421 section 4.2 makes it a Byte Sequence. .NET gives Invalid, Malformed.
-	# The .NET element differs here, and sets IsCrawler True.
-	txreq -url "/articles/varnish" \
-		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
-		-hdr {Signature: sig1=?1} \
-		-hdr {Signature-Input: sig1=("@authority" "@method" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="parity-nonce";tag="web-bot-auth"} \
-		-hdr {Signature-Agent: agent1="https://agent.example"}
-	rxresp
-	expect resp.status == 200
-	expect resp.http.all == resp.http.dd
-	expect resp.http.hints == resp.http.dd
-	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
 } -run

@@ -1,0 +1,85 @@
+#
+# This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+# Copyright 2026 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
+# Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+#
+# This Original Work is licensed under the European Union Public Licence (EUPL)
+# v.1.2 and is subject to its terms as set out below.
+#
+# If a copy of the EUPL was not distributed with this file, You can obtain
+# one at https://opensource.org/licenses/EUPL-1.2.
+#
+# The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+# amended by the European Commission) shall be deemed incompatible for
+# the purposes of the Work and the provisions of the compatibility
+# clause in Article 5 of the EUPL shall not apply.
+#
+# If using the Work as, or as part of, a network application, by
+# including the attribution notice(s) required under Article 5 of the EUPL
+# in the end user terms of the application under an appropriate heading,
+# such notice(s) shall fulfill the requirements of that article.
+#
+
+varnishtest "A signature is read from an HTTP/2 request"
+
+server s1 -repeat 20 {
+	rxreq
+	txresp
+} -start
+
+${vcache} v1 -cliok "param.set feature +http2"
+${vcache} v1 -vcl+backend {
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_deliver {
+		set resp.http.wba = fiftyonedegrees.match_all("AgentSignature,AgentSignatureReason,AgentSignatureKeyId");
+		set resp.http.crawler = fiftyonedegrees.match_all("IsCrawler");
+		set resp.http.single = fiftyonedegrees.match_single("", "AgentSignature,IsCrawler");
+	}
+} -start
+
+client c1 {
+	stream 1 {
+		# The host comes from :authority. The :scheme the client sends is
+		# not read, as the connection says what the scheme is.
+		txreq -url "/?a=b" -scheme "https" \
+			-hdr ":authority" "example.com" \
+			-hdr "signature" "sig1=:AAAA:" \
+			-hdr "signature-input" {sig1=("@authority" "@method" "@path" "@query" "@target-uri" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
+			-hdr "signature-agent" {a="https://agent.example"}
+		rxresp
+		expect resp.http.wba == "Unverified,DirectoryUnavailable,key1"
+		expect resp.http.crawler == "True"
+		expect resp.http.single == "Unverified,True"
+	} -run
+	stream 3 {
+		# A header sent as two fields is one value.
+		txreq -url "/" \
+			-hdr ":authority" "example.com" \
+			-hdr "signature" "sig0=:AAAA:" \
+			-hdr "signature" "sig1=:AAAA:" \
+			-hdr "signature-input" {sig0=("@authority");tag="other"} \
+			-hdr "signature-input" {sig1=("@authority");created=1735689600;expires=1735689610;keyid="key1";tag="web-bot-auth"}
+		rxresp
+		expect resp.http.wba == "Invalid,Expired,key1"
+		expect resp.http.crawler == "True"
+	} -run
+	stream 5 {
+		txreq -url "/"
+		rxresp
+		expect resp.http.wba == "Absent,NoSignature,N/A"
+	} -run
+	stream 7 {
+		# A field with no value is a value too, so this one starts with a
+		# comma and cannot be read.
+		txreq -url "/" \
+			-hdr ":authority" "example.com" \
+			-hdr "signature" "sig1=:AAAA:" \
+			-hdr "signature-input" "" \
+			-hdr "signature-input" {sig1=("@authority");created=1735689600;expires=1735689610;keyid="key1";tag="web-bot-auth"}
+		rxresp
+		expect resp.http.wba == "Invalid,Malformed,N/A"
+	} -run
+} -run

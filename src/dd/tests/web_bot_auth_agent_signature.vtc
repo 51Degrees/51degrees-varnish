@@ -1,0 +1,157 @@
+#
+# This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+# Copyright 2026 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
+# Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+#
+# This Original Work is licensed under the European Union Public Licence (EUPL)
+# v.1.2 and is subject to its terms as set out below.
+#
+# If a copy of the EUPL was not distributed with this file, You can obtain
+# one at https://opensource.org/licenses/EUPL-1.2.
+#
+# The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+# amended by the European Commission) shall be deemed incompatible for
+# the purposes of the Work and the provisions of the compatibility
+# clause in Article 5 of the EUPL shall not apply.
+#
+# If using the Work as, or as part of, a network application, by
+# including the attribution notice(s) required under Article 5 of the EUPL
+# in the end user terms of the application under an appropriate heading,
+# such notice(s) shall fulfill the requirements of that article.
+#
+
+varnishtest "Every function gives the AgentSignature properties of a request"
+
+# web_bot_auth_corpus.vtc checks the values for each kind of signature. This
+# test checks how the properties are asked for, and what a property with no
+# value gives.
+
+server s1 -repeat 20 {
+	rxreq
+	txresp
+} -start
+
+${vcache} v1 -arg "-p vsl_mask=+Debug" -vcl+backend {
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_recv {
+		# Newer versions of varnishtest add this User-Agent to a request that
+		# gives none.
+		if (req.http.user-agent == "c1") {
+			unset req.http.user-agent;
+		}
+	}
+	sub vcl_deliver {
+		set resp.http.all = fiftyonedegrees.match_all("AgentSignature,AgentSignatureReason,AgentSignatureAgent,AgentSignatureKeyId,AgentSignatureAlgorithm,AgentSignatureCreated,AgentSignatureExpires,AgentSignatureNonce,AgentSignaturePurpose,AgentSignatureName,AgentSignatureProductToken,AgentSignatureCardUrl");
+		set resp.http.hints = fiftyonedegrees.match_ua_client_hints("AgentSignature,AgentSignatureReason,AgentSignatureAgent,AgentSignatureKeyId,AgentSignatureAlgorithm,AgentSignatureCreated,AgentSignatureExpires,AgentSignatureNonce,AgentSignaturePurpose,AgentSignatureName,AgentSignatureProductToken,AgentSignatureCardUrl");
+		set resp.http.hints-given = fiftyonedegrees.match_ua_client_hints("AgentSignature,AgentSignatureReason,AgentSignatureAgent,AgentSignatureKeyId,AgentSignatureAlgorithm,AgentSignatureCreated,AgentSignatureExpires,AgentSignatureNonce,AgentSignaturePurpose,AgentSignatureName,AgentSignatureProductToken,AgentSignatureCardUrl", "Mozilla/5.0");
+		set resp.http.single = fiftyonedegrees.match_single(req.http.user-agent, "AgentSignature,AgentSignatureReason,AgentSignatureAgent,AgentSignatureKeyId,AgentSignatureAlgorithm,AgentSignatureCreated,AgentSignatureExpires,AgentSignatureNonce,AgentSignaturePurpose,AgentSignatureName,AgentSignatureProductToken,AgentSignatureCardUrl");
+		set resp.http.letters = fiftyonedegrees.match_all("agentsignature,AGENTSIGNATUREREASON, aGENTsIGNATUREkEYiD ");
+		set resp.http.mixed = fiftyonedegrees.match_all("AgentSignature,IsMobile,IsCrawler,AgentSignatureNonce");
+		set resp.http.mobile = fiftyonedegrees.match_all("IsMobile");
+		set resp.http.crawler = fiftyonedegrees.match_all("IsCrawler");
+		set resp.http.js-all = fiftyonedegrees.get_javascript_all("AgentSignatureReason");
+		set resp.http.js-single = fiftyonedegrees.get_javascript_single(req.http.user-agent, "agentsignaturekeyid");
+		set resp.http.js-never = fiftyonedegrees.get_javascript_all("AgentSignatureName");
+		if (req.http.signature) {
+			set resp.http.mixed-expected = "Unverified," + resp.http.mobile + ",True,abc";
+		}
+		else {
+			set resp.http.mixed-expected = "Absent," + resp.http.mobile + "," + resp.http.crawler + ",N/A";
+		}
+	}
+} -start
+
+# Why each property has no value goes to the log.
+logexpect l1 -v v1 -g raw -q "Debug ~ vmod_fiftyonedegrees" {
+	expect 0 * Debug "AgentSignatureAgent has no value: No signature headers were present in the request"
+	expect 0 = Debug "AgentSignatureKeyId has no value: No signature headers"
+	expect 0 = Debug "AgentSignatureAlgorithm has no value: No signature headers"
+	expect 0 = Debug "AgentSignatureCreated has no value: No signature headers"
+	expect 0 = Debug "AgentSignatureExpires has no value: No signature headers"
+	expect 0 = Debug "AgentSignatureNonce has no value: No signature headers"
+	expect 0 = Debug "AgentSignaturePurpose has no value: "
+	expect 0 = Debug "AgentSignatureName has no value: "
+	expect 0 = Debug "AgentSignatureProductToken has no value: "
+	expect 0 = Debug "AgentSignatureCardUrl has no value: "
+} -start
+
+client c1 {
+	# An unsigned request has a value for the first two alone.
+	txreq -url "/" \
+		-hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "Absent,NoSignature,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A"
+	expect resp.http.hints == "Absent,NoSignature,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A"
+	expect resp.http.hints-given == "Absent,NoSignature,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A"
+	expect resp.http.single == "Absent,NoSignature,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A"
+	expect resp.http.letters == "Absent,NoSignature,N/A"
+	expect resp.http.mixed == resp.http.mixed-expected
+	expect resp.http.js-all == "NoSignature"
+	expect resp.http.js-single == "/* 51Degrees Javascript not available. */"
+	expect resp.http.js-never == "/* 51Degrees Javascript not available. */"
+
+	# The same with no User-Agent.
+	txreq -url "/"
+	rxresp
+	expect resp.http.all == "Absent,NoSignature,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A"
+	expect resp.http.hints == "Absent,NoSignature,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A"
+	expect resp.http.single == "Absent,NoSignature,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A"
+
+	# A signed request, with and without a User-Agent.
+	txreq -url "/" \
+		-hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";alg="ed25519";nonce="abc";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.all == "Unverified,DirectoryUnavailable,https://agent.example,key1,ed25519,2025-01-01T00:00:00+00:00,2124-12-08T00:00:00+00:00,abc,N/A,N/A,N/A,N/A"
+	expect resp.http.hints == "Unverified,DirectoryUnavailable,https://agent.example,key1,ed25519,2025-01-01T00:00:00+00:00,2124-12-08T00:00:00+00:00,abc,N/A,N/A,N/A,N/A"
+	expect resp.http.hints-given == "Unverified,DirectoryUnavailable,https://agent.example,key1,ed25519,2025-01-01T00:00:00+00:00,2124-12-08T00:00:00+00:00,abc,N/A,N/A,N/A,N/A"
+	expect resp.http.single == "Unverified,DirectoryUnavailable,https://agent.example,key1,ed25519,2025-01-01T00:00:00+00:00,2124-12-08T00:00:00+00:00,abc,N/A,N/A,N/A,N/A"
+	expect resp.http.letters == "Unverified,DirectoryUnavailable,key1"
+	expect resp.http.mixed == resp.http.mixed-expected
+	expect resp.http.js-all == "DirectoryUnavailable"
+	expect resp.http.js-single == "key1"
+	expect resp.http.js-never == "/* 51Degrees Javascript not available. */"
+
+	txreq -url "/" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";alg="ed25519";nonce="abc";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.all == "Unverified,DirectoryUnavailable,https://agent.example,key1,ed25519,2025-01-01T00:00:00+00:00,2124-12-08T00:00:00+00:00,abc,N/A,N/A,N/A,N/A"
+	expect resp.http.crawler == "True"
+} -run
+
+logexpect l1 -wait
+
+# Headers with no value give what none at all give, the messages included.
+logexpect l2 -v v1 -g raw -q "Debug ~ vmod_fiftyonedegrees" {
+	expect * * Debug "AgentSignatureAgent has no value: No signature headers were present in the request"
+	expect 0 = Debug "AgentSignatureKeyId has no value: No signature headers"
+	expect 0 = Debug "AgentSignatureAlgorithm has no value: No signature headers"
+	expect 0 = Debug "AgentSignatureCreated has no value: No signature headers"
+	expect 0 = Debug "AgentSignatureExpires has no value: No signature headers"
+	expect 0 = Debug "AgentSignatureNonce has no value: No signature headers"
+	expect 0 = Debug "AgentSignaturePurpose has no value: "
+	expect 0 = Debug "AgentSignatureName has no value: "
+	expect 0 = Debug "AgentSignatureProductToken has no value: "
+	expect 0 = Debug "AgentSignatureCardUrl has no value: "
+} -start
+
+client c2 {
+	txreq -url "/" \
+		-hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" \
+		-hdr "Signature:" \
+		-hdr "Signature-Input:"
+	rxresp
+	expect resp.http.all == "Absent,NoSignature,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A"
+	expect resp.http.hints == "Absent,NoSignature,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A"
+	expect resp.http.single == "Absent,NoSignature,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A"
+} -run
+
+logexpect l2 -wait

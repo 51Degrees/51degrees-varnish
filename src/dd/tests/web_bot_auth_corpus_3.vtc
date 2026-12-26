@@ -1,0 +1,726 @@
+#
+# This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+# Copyright 2026 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
+# Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+#
+# This Original Work is licensed under the European Union Public Licence (EUPL) 
+# v.1.2 and is subject to its terms as set out below.
+#
+# If a copy of the EUPL was not distributed with this file, You can obtain
+# one at https://opensource.org/licenses/EUPL-1.2.
+#
+# The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+# amended by the European Commission) shall be deemed incompatible for
+# the purposes of the Work and the provisions of the compatibility
+# clause in Article 5 of the EUPL shall not apply.
+# 
+# If using the Work as, or as part of, a network application, by 
+# including the attribution notice(s) required under Article 5 of the EUPL
+# in the end user terms of the application under an appropriate heading, 
+# such notice(s) shall fulfill the requirements of that article.
+#
+
+varnishtest "A request reads IsCrawler and the AgentSignature properties as web_bot_auth/corpus.json has them, part 3"
+
+# Written by web_bot_auth/make_vtc.py from web_bot_auth/corpus.json.
+# Change those, not this file.
+
+server s1 -repeat 35 {
+	rxreq
+	txresp
+} -start
+
+shell {
+	now=$(date +%s)
+	{
+		echo "sub replace_times {"
+		echo "set req.http.signature-input = regsuball(req.http.signature-input, \"<now[-]300>\", \"$((now - 300))\");"
+		echo "set req.http.signature-input = regsuball(req.http.signature-input, \"<now[-]120>\", \"$((now - 120))\");"
+		echo "set req.http.signature-input = regsuball(req.http.signature-input, \"<now[-]20>\", \"$((now - 20))\");"
+		echo "set req.http.signature-input = regsuball(req.http.signature-input, \"<now[+]30>\", \"$((now + 30))\");"
+		echo "set req.http.signature-input = regsuball(req.http.signature-input, \"<now[+]300>\", \"$((now + 300))\");"
+		echo "set req.http.signature-input = regsuball(req.http.signature-input, \"<now[+]600>\", \"$((now + 600))\");"
+		echo "}"
+	} > "${tmpdir}/times.vcl"
+}
+
+# The longest header needs more workspace than the default.
+${vcache} v1 -arg "-p workspace_client=2m" -vcl+backend {
+	include "${tmpdir}/times.vcl";
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+
+	sub vcl_init {
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+
+	sub vcl_recv {
+		# Newer versions of varnishtest add this User-Agent to a request that
+		# gives none.
+		if (req.http.user-agent == "c1") {
+			unset req.http.user-agent;
+		}
+		if (req.http.signature-input ~ "<now") {
+			call replace_times;
+		}
+		if (req.http.signature-input ~ "<a[*]66000>") {
+			set req.http.x-long = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+			set req.http.x-long = regsuball(req.http.x-long, "a", "aaaaaaaaaa");
+			set req.http.x-long = regsuball(req.http.x-long, "a", "aaaaaaaaaa");
+			set req.http.x-long = regsuball(req.http.x-long, "a", "aaaaaaaaaa");
+			set req.http.signature-input = regsub(req.http.signature-input, "<a[*]66000>", req.http.x-long);
+			unset req.http.x-long;
+		}
+	}
+
+	sub vcl_deliver {
+		set resp.http.all = fiftyonedegrees.match_all("IsCrawler");
+		set resp.http.hints = fiftyonedegrees.match_ua_client_hints("IsCrawler");
+		set resp.http.single = fiftyonedegrees.match_single(req.http.user-agent, "IsCrawler");
+		set resp.http.wba-status = fiftyonedegrees.match_all("AgentSignature");
+		set resp.http.wba-reason = fiftyonedegrees.match_all("AgentSignatureReason");
+		set resp.http.wba-agent = fiftyonedegrees.match_all("AgentSignatureAgent");
+		set resp.http.wba-key-id = fiftyonedegrees.match_all("AgentSignatureKeyId");
+		set resp.http.wba-algorithm = fiftyonedegrees.match_all("AgentSignatureAlgorithm");
+		set resp.http.wba-created = fiftyonedegrees.match_all("AgentSignatureCreated");
+		set resp.http.wba-expires = fiftyonedegrees.match_all("AgentSignatureExpires");
+		set resp.http.wba-nonce = fiftyonedegrees.match_all("AgentSignatureNonce");
+		set resp.http.hints-reason = fiftyonedegrees.match_ua_client_hints("AgentSignature,AgentSignatureReason");
+		set resp.http.single-reason = fiftyonedegrees.match_single(req.http.user-agent, "AgentSignature,AgentSignatureReason");
+		# What Device Detection gives for the same request with no
+		# signature headers.
+		unset req.http.signature;
+		unset req.http.signature-input;
+		set resp.http.dd = fiftyonedegrees.match_all("IsCrawler");
+	}
+} -start
+
+client c1 {
+	# lowercase-header-names: The three header names in lower case.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {signature-input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {signature-agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+
+	# tabs-around-values: A tab before and after each header value.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: 	sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:	} \
+		-hdr {Signature-Input: 	sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"	} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+
+	# capital-header-names: The three header names in capitals.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {SIGNATURE: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {SIGNATURE-INPUT: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {SIGNATURE-AGENT: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+
+	# signature-input-last-line-empty: Signature-Input on two field lines, the last empty, so it ends with a comma and is no dictionary.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Input: } \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == resp.http.dd
+	expect resp.http.hints == resp.http.dd
+	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.wba-agent == {N/A}
+	expect resp.http.wba-key-id == {N/A}
+	expect resp.http.wba-algorithm == {N/A}
+	expect resp.http.wba-created == {N/A}
+	expect resp.http.wba-expires == {N/A}
+	expect resp.http.wba-nonce == {N/A}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
+
+	# signature-input-middle-line-empty: Signature-Input on three field lines, the middle one empty, so it has two commas together and is no dictionary.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig0=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:, sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig0=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="other"} \
+		-hdr {Signature-Input: } \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == resp.http.dd
+	expect resp.http.hints == resp.http.dd
+	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.wba-agent == {N/A}
+	expect resp.http.wba-key-id == {N/A}
+	expect resp.http.wba-algorithm == {N/A}
+	expect resp.http.wba-created == {N/A}
+	expect resp.http.wba-expires == {N/A}
+	expect resp.http.wba-nonce == {N/A}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
+
+	# signature-first-line-empty: Signature on two field lines, the first empty, so it starts with a comma and is no dictionary.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: } \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == resp.http.dd
+	expect resp.http.hints == resp.http.dd
+	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.wba-agent == {N/A}
+	expect resp.http.wba-key-id == {N/A}
+	expect resp.http.wba-algorithm == {N/A}
+	expect resp.http.wba-created == {N/A}
+	expect resp.http.wba-expires == {N/A}
+	expect resp.http.wba-nonce == {N/A}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
+
+	# signature-input-every-line-empty: Signature-Input on two field lines, both empty, so it is a comma alone and is no dictionary.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: } \
+		-hdr {Signature-Input: } \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == resp.http.dd
+	expect resp.http.hints == resp.http.dd
+	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
+
+	# both-headers-empty: Signature and Signature-Input both empty, so the request has no signature.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: } \
+		-hdr {Signature-Input: } \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == resp.http.dd
+	expect resp.http.hints == resp.http.dd
+	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Absent}
+	expect resp.http.wba-reason == {NoSignature}
+	expect resp.http.wba-agent == {N/A}
+	expect resp.http.wba-key-id == {N/A}
+	expect resp.http.wba-algorithm == {N/A}
+	expect resp.http.wba-created == {N/A}
+	expect resp.http.wba-expires == {N/A}
+	expect resp.http.wba-nonce == {N/A}
+	expect resp.http.hints-reason == "Absent,NoSignature"
+	expect resp.http.single-reason == "Absent,NoSignature"
+
+	# signature-input-second-line-unreadable: Signature-Input on two field lines, the second unreadable, so the whole value is.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Input: (} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == resp.http.dd
+	expect resp.http.hints == resp.http.dd
+	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
+
+	# signature-second-line-unreadable: Signature on two field lines, the second unreadable, so the whole value is.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature: sig2=:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == resp.http.dd
+	expect resp.http.hints == resp.http.dd
+	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
+
+	# signature-agent-on-two-lines: Signature-Agent on two field lines, the second holding the covered member.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent0="https://other-agent.example"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.wba-agent == {https://signature-agent.example}
+	expect resp.http.wba-key-id == {poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U}
+	expect resp.http.wba-algorithm == {ed25519}
+	expect resp.http.wba-created == {2025-01-01T00:00:00+00:00}
+	expect resp.http.wba-expires == {2124-12-08T00:00:00+00:00}
+	expect resp.http.wba-nonce == {N/A}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+
+	# trailing-comma-in-signature: Signature ends in a comma.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:,} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == resp.http.dd
+	expect resp.http.hints == resp.http.dd
+	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
+
+	# member-is-tagged-token: The Signature-Input member is the Token abc with the tag, not an inner list.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=abc;tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == resp.http.dd
+	expect resp.http.hints == resp.http.dd
+	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
+
+	# label-repeated-last-other: Signature-Input has sig1 twice, the last tagged other, and the last one counts.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth", sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="other"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == resp.http.dd
+	expect resp.http.hints == resp.http.dd
+	expect resp.http.single == resp.http.dd
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {TagMismatch}
+	expect resp.http.hints-reason == "Invalid,TagMismatch"
+	expect resp.http.single-reason == "Invalid,TagMismatch"
+
+	# space-after-semicolon: A space after the semicolon before a parameter.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1"); created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";  tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.wba-agent == {https://signature-agent.example}
+	expect resp.http.wba-key-id == {poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U}
+	expect resp.http.wba-algorithm == {ed25519}
+	expect resp.http.wba-created == {2025-01-01T00:00:00+00:00}
+	expect resp.http.wba-expires == {2124-12-08T00:00:00+00:00}
+	expect resp.http.wba-nonce == {N/A}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+
+	# expired-now: Expired two minutes ago, which is more than the clock skew.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=<now-300>;expires=<now-120>;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Expired}
+	expect resp.http.hints-reason == "Invalid,Expired"
+	expect resp.http.single-reason == "Invalid,Expired"
+
+	# expired-within-skew: Expired 20 seconds ago, which is within the clock skew.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=<now-300>;expires=<now-20>;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+
+	# created-in-the-future: Made five minutes from now, which is more than the clock skew.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=<now+300>;expires=<now+600>;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {NotYetValid}
+	expect resp.http.hints-reason == "Invalid,NotYetValid"
+	expect resp.http.single-reason == "Invalid,NotYetValid"
+
+	# created-within-skew: Made 30 seconds from now, which is within the clock skew.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=<now+30>;expires=<now+600>;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+
+	# no-created: No created parameter.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {MissingParameter}
+	expect resp.http.wba-key-id == {poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U}
+	expect resp.http.wba-algorithm == {ed25519}
+	expect resp.http.wba-created == {N/A}
+	expect resp.http.wba-expires == {2124-12-08T00:00:00+00:00}
+	expect resp.http.wba-nonce == {N/A}
+	expect resp.http.hints-reason == "Invalid,MissingParameter"
+	expect resp.http.single-reason == "Invalid,MissingParameter"
+
+	# no-expires: No expires parameter.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {MissingParameter}
+	expect resp.http.wba-created == {2025-01-01T00:00:00+00:00}
+	expect resp.http.wba-expires == {N/A}
+	expect resp.http.hints-reason == "Invalid,MissingParameter"
+	expect resp.http.single-reason == "Invalid,MissingParameter"
+
+	# no-keyid: No keyid parameter.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {MissingParameter}
+	expect resp.http.wba-key-id == {N/A}
+	expect resp.http.hints-reason == "Invalid,MissingParameter"
+	expect resp.http.single-reason == "Invalid,MissingParameter"
+
+	# keyid-as-token: The keyid is written as a token, so it is read as absent.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid=abc;alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {MissingParameter}
+	expect resp.http.wba-key-id == {N/A}
+	expect resp.http.hints-reason == "Invalid,MissingParameter"
+	expect resp.http.single-reason == "Invalid,MissingParameter"
+
+	# created-out-of-range: The created parameter is later than the year 9999.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=999999999999999;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Invalid}
+	expect resp.http.wba-reason == {Malformed}
+	expect resp.http.wba-created == {N/A}
+	expect resp.http.hints-reason == "Invalid,Malformed"
+	expect resp.http.single-reason == "Invalid,Malformed"
+
+	# every-derived-component: Covers each part of the request line, the host, and the scheme.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "@scheme" "@method" "@path" "@query" "@target-uri" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="abc-123";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.wba-agent == {https://signature-agent.example}
+	expect resp.http.wba-key-id == {poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U}
+	expect resp.http.wba-algorithm == {ed25519}
+	expect resp.http.wba-created == {2025-01-01T00:00:00+00:00}
+	expect resp.http.wba-expires == {2124-12-08T00:00:00+00:00}
+	expect resp.http.wba-nonce == {abc-123}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+
+	# query-covered-and-absent: Covers the query of a request that has none, which is an empty query.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "@query" "@target-uri" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+
+	# another-path: The headers of outcome-verified with the path covered, on another path.
+	txreq -url "/wba?another=path" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "@path" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+
+	# get-method: A GET request that covers its method.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "@method" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+
+	# nonce-with-escapes: The nonce holds a quote and a backslash, each written with a backslash before it.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";nonce="a\"b\\c";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.wba-nonce == {a"b\c}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+
+	# alg-as-token: The alg is written as a token, so it is read as absent.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg=ed25519;tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.wba-algorithm == {N/A}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+
+	# alg-hmac: The alg names an algorithm with a shared key.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="hmac-sha256";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.wba-algorithm == {hmac-sha256}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+
+	# agent-not-covered: The signature does not cover Signature-Agent.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {NoAgent}
+	expect resp.http.hints-reason == "Unverified,NoAgent"
+	expect resp.http.single-reason == "Unverified,NoAgent"
+
+	# agent-label-not-found: The signature covers a Signature-Agent member that the header does not have.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="agent2");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {NoAgent}
+	expect resp.http.hints-reason == "Unverified,NoAgent"
+	expect resp.http.single-reason == "Unverified,NoAgent"
+
+	# agent-in-doubt: The signature covers the whole of a Signature-Agent header with two members.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example", agent2="https://other-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {NoAgent}
+	expect resp.http.hints-reason == "Unverified,NoAgent"
+	expect resp.http.single-reason == "Unverified,NoAgent"
+
+	# agent-whole-header: The signature covers the whole of a Signature-Agent header with one member.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Signature: sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: agent1="https://signature-agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {DirectoryUnavailable}
+	expect resp.http.wba-agent == {https://signature-agent.example}
+	expect resp.http.wba-key-id == {poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U}
+	expect resp.http.wba-algorithm == {ed25519}
+	expect resp.http.wba-created == {2025-01-01T00:00:00+00:00}
+	expect resp.http.wba-expires == {2124-12-08T00:00:00+00:00}
+	expect resp.http.wba-nonce == {N/A}
+	expect resp.http.hints-reason == "Unverified,DirectoryUnavailable"
+	expect resp.http.single-reason == "Unverified,DirectoryUnavailable"
+} -run

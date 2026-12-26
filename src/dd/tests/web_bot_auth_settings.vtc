@@ -1,0 +1,244 @@
+#
+# This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+# Copyright 2026 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
+# Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+#
+# This Original Work is licensed under the European Union Public Licence (EUPL)
+# v.1.2 and is subject to its terms as set out below.
+#
+# If a copy of the EUPL was not distributed with this file, You can obtain
+# one at https://opensource.org/licenses/EUPL-1.2.
+#
+# The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+# amended by the European Commission) shall be deemed incompatible for
+# the purposes of the Work and the provisions of the compatibility
+# clause in Article 5 of the EUPL shall not apply.
+#
+# If using the Work as, or as part of, a network application, by
+# including the attribution notice(s) required under Article 5 of the EUPL
+# in the end user terms of the application under an appropriate heading,
+# such notice(s) shall fulfill the requirements of that article.
+#
+
+varnishtest "The Web Bot Auth settings change the answer, and a bad one stops the VCL"
+
+server s1 -repeat 20 {
+	rxreq
+	txresp
+} -start
+
+# The VCL puts a time 30 seconds from the start of the test in place of BEFORE
+# and AFTER. Varnish 6.0 and 9.1 have no function in common that gives the time
+# as a number, so the shell writes it.
+shell {
+	now=$(date +%s)
+	{
+		echo "sub replace_times {"
+		echo "set req.http.signature-input = regsuball(req.http.signature-input, \"BEFORE\", \"$((now - 30))\");"
+		echo "set req.http.signature-input = regsuball(req.http.signature-input, \"AFTER\", \"$((now + 30))\");"
+		echo "}"
+	} > "${tmpdir}/times.vcl"
+}
+
+# With no setting made, 60 seconds are allowed on each time, a signature can be
+# valid for any time, and the older form of Signature-Agent is read.
+${vcache} v1 -vcl+backend {
+	include "${tmpdir}/times.vcl";
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_recv {
+		call replace_times;
+	}
+	sub vcl_deliver {
+		set resp.http.wba = fiftyonedegrees.match_all("AgentSignature,AgentSignatureReason");
+	}
+} -start
+
+client c1 {
+	txreq -url "/" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=AFTER;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.wba == "Unverified,DirectoryUnavailable"
+	txreq -url "/" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=BEFORE;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.wba == "Unverified,DirectoryUnavailable"
+	txreq -url "/" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: "https://agent.example"}
+	rxresp
+	expect resp.http.wba == "Unverified,DirectoryUnavailable"
+} -run
+
+${vcache} v1 -vcl+backend {
+	include "${tmpdir}/times.vcl";
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.set_web_bot_auth_clock_skew(0);
+		fiftyonedegrees.set_web_bot_auth_max_lifetime(0);
+		fiftyonedegrees.set_web_bot_auth_older_signature_agent("NO");
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_recv {
+		call replace_times;
+	}
+	sub vcl_deliver {
+		set resp.http.wba = fiftyonedegrees.match_all("AgentSignature,AgentSignatureReason");
+	}
+}
+
+client c2 {
+	txreq -url "/" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=AFTER;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.wba == "Invalid,NotYetValid"
+	txreq -url "/" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=BEFORE;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.wba == "Invalid,Expired"
+	txreq -url "/" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.wba == "Unverified,DirectoryUnavailable"
+	txreq -url "/" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: "https://agent.example"}
+	rxresp
+	expect resp.http.wba == "Invalid,Malformed"
+} -run
+
+# The longest period that can be set, and a lifetime shorter and longer than
+# the 60 seconds from BEFORE to AFTER.
+${vcache} v1 -vcl+backend {
+	include "${tmpdir}/times.vcl";
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.set_web_bot_auth_clock_skew(31536000);
+		fiftyonedegrees.set_web_bot_auth_max_lifetime(60);
+		fiftyonedegrees.set_web_bot_auth_older_signature_agent("YES");
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_recv {
+		call replace_times;
+	}
+	sub vcl_deliver {
+		set resp.http.wba = fiftyonedegrees.match_all("AgentSignature,AgentSignatureReason");
+	}
+}
+
+client c3 {
+	txreq -url "/" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=BEFORE;expires=AFTER;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.wba == "Unverified,DirectoryUnavailable"
+	txreq -url "/" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=AFTER;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.wba == "Invalid,Expired"
+	txreq -url "/" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent");created=BEFORE;expires=AFTER;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: "https://agent.example"}
+	rxresp
+	expect resp.http.wba == "Unverified,DirectoryUnavailable"
+} -run
+
+${vcache} v1 -vcl+backend {
+	include "${tmpdir}/times.vcl";
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.set_web_bot_auth_max_lifetime(59);
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_recv {
+		call replace_times;
+	}
+	sub vcl_deliver {
+		set resp.http.wba = fiftyonedegrees.match_all("AgentSignature,AgentSignatureReason");
+	}
+}
+
+client c4 {
+	txreq -url "/" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=BEFORE;expires=AFTER;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.wba == "Invalid,Expired"
+} -run
+
+# A value that cannot be used stops the VCL, with a message that names the
+# setting, and Varnish carries on with the VCL it had.
+${vcache} v1 -errvcl "set_web_bot_auth_clock_skew needs a number of seconds from 0 to 31536000, and was given -1" {
+	backend default { .host = "${s1_addr}"; .port = "${s1_port}"; }
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.set_web_bot_auth_clock_skew(-1);
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+}
+
+${vcache} v1 -errvcl "set_web_bot_auth_clock_skew needs a number of seconds from 0 to 31536000, and was given 31536001" {
+	backend default { .host = "${s1_addr}"; .port = "${s1_port}"; }
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.set_web_bot_auth_clock_skew(31536001);
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+}
+
+${vcache} v1 -errvcl "set_web_bot_auth_max_lifetime needs a number of seconds from 0 to 31536000, and was given -5" {
+	backend default { .host = "${s1_addr}"; .port = "${s1_port}"; }
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.set_web_bot_auth_max_lifetime(-5);
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+}
+
+${vcache} v1 -errvcl "set_web_bot_auth_max_lifetime needs a number of seconds from 0 to 31536000, and was given 31536001" {
+	backend default { .host = "${s1_addr}"; .port = "${s1_port}"; }
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.set_web_bot_auth_max_lifetime(31536001);
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+}
+
+${vcache} v1 -errvcl "set_web_bot_auth_older_signature_agent needs YES or NO" {
+	backend default { .host = "${s1_addr}"; .port = "${s1_port}"; }
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.set_web_bot_auth_older_signature_agent("no");
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+}
+
+${vcache} v1 -errvcl "set_web_bot_auth_older_signature_agent needs YES or NO" {
+	backend default { .host = "${s1_addr}"; .port = "${s1_port}"; }
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.set_web_bot_auth_older_signature_agent("");
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+}
+
+client c4 -run

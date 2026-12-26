@@ -1,9 +1,9 @@
 {
-  "about": "Requests and whether each carries a Web Bot Auth signature, so that IsCrawler reads True. dotnet gives the AgentSignature and AgentSignatureReason the .NET agent signature element gives for the same request, with a header on several lines joined by commas as ASP.NET Core joins them, with the key directories of agent.example and slow-agent.example served at once and after the wait budget, and that of missing-agent.example not found. Signed with the Ed25519 test key of RFC 9421 Appendix B.1.4, valid from 2025 until 2124. Where the .NET element differs from the rule, dotnet says so in setsIsCrawler, and the module follows the rule.",
+  "about": "Requests and what the headers of each say about its Web Bot Auth signature. setsIsCrawler is whether it carries one, so that IsCrawler reads True. module gives the AgentSignature properties, where null is no value. No signature is verified, so one that passes every check of the headers reads Unverified and DirectoryUnavailable. <now-300> stands for the time 300 seconds before the test, and <a*66000> for the letter a 66000 times. The signatures were made with the Ed25519 test key of RFC 9421 Appendix B.1.4.",
   "cases": [
     {
       "id": "verified",
-      "about": "A signature that checks out against the agent's key directory.",
+      "about": "A signature that passes every check of the headers.",
       "path": "/articles/varnish",
       "headers": [
         [
@@ -23,11 +23,17 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Verified",
-        "reason": "Verified"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://agent.example",
+        "AgentSignatureKeyId": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+        "AgentSignatureAlgorithm": "ed25519",
+        "AgentSignatureCreated": "2025-01-01T00:00:00+00:00",
+        "AgentSignatureExpires": "2124-12-08T00:00:00+00:00",
+        "AgentSignatureNonce": "parity-nonce"
+      }
     },
     {
       "id": "invalid-expired",
@@ -51,11 +57,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Expired"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Expired"
+      }
     },
     {
       "id": "invalid-changed-path",
@@ -79,15 +85,15 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "SignatureMismatch"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
     },
     {
       "id": "unverified-no-directory",
-      "about": "A signature from an agent whose key directory is not found.",
+      "about": "The same from another agent.",
       "path": "/articles/varnish",
       "headers": [
         [
@@ -107,15 +113,15 @@
           "agent1=\"https://missing-agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Unverified",
-        "reason": "DirectoryUnavailable"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
     },
     {
       "id": "timeout",
-      "about": "A signature from an agent whose key directory answers after the wait budget.",
+      "about": "The same from a third agent.",
       "path": "/articles/varnish",
       "headers": [
         [
@@ -135,11 +141,11 @@
           "agent1=\"https://slow-agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Timeout",
-        "reason": "DirectoryPending"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
     },
     {
       "id": "unreadable-signature-agent",
@@ -163,11 +169,11 @@
           "("
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
     },
     {
       "id": "no-signature-agent",
@@ -187,11 +193,11 @@
           "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Unverified",
-        "reason": "NoAgent"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "NoAgent"
+      }
     },
     {
       "id": "second-signature-tagged",
@@ -215,11 +221,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Verified",
-        "reason": "Verified"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
     },
     {
       "id": "repeated-tag-last-tagged",
@@ -243,11 +249,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Verified",
-        "reason": "Verified"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
     },
     {
       "id": "repeated-label-last-tagged",
@@ -271,11 +277,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Verified",
-        "reason": "Verified"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
     },
     {
       "id": "spaces",
@@ -299,11 +305,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Verified",
-        "reason": "Verified"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
     },
     {
       "id": "tenth-member-tagged",
@@ -327,11 +333,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Verified",
-        "reason": "Verified"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
     },
     {
       "id": "signature-on-two-lines",
@@ -359,11 +365,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Verified",
-        "reason": "Verified"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
     },
     {
       "id": "signature-input-on-two-lines",
@@ -391,11 +397,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Verified",
-        "reason": "Verified"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
     },
     {
       "id": "lowercase-names",
@@ -419,11 +425,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Verified",
-        "reason": "Verified"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
     },
     {
       "id": "capital-names",
@@ -447,11 +453,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Verified",
-        "reason": "Verified"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
     },
     {
       "id": "input-member-empty-inner-list-tagged",
@@ -475,11 +481,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "MissingParameter"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "MissingParameter"
+      }
     },
     {
       "id": "signature-member-a-short-byte-sequence",
@@ -503,11 +509,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "SignatureMismatch"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
     },
     {
       "id": "repeated-component-identifier",
@@ -531,11 +537,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "UnboundSignature"
-      },
-      "setsIsCrawler": true
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
     },
     {
       "id": "signature-member-a-token",
@@ -559,12 +565,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed",
-        "setsIsCrawler": true
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
     },
     {
       "id": "input-member-an-item",
@@ -588,12 +593,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed",
-        "setsIsCrawler": true
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
     },
     {
       "id": "absent",
@@ -605,11 +609,17 @@
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Absent",
-        "reason": "NoSignature"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Absent",
+        "AgentSignatureReason": "NoSignature",
+        "AgentSignatureAgent": null,
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
     },
     {
       "id": "signature-alone",
@@ -625,11 +635,17 @@
           "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null,
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
     },
     {
       "id": "signature-input-alone",
@@ -645,11 +661,11 @@
           "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
     },
     {
       "id": "signature-agent-alone",
@@ -665,11 +681,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Absent",
-        "reason": "NoSignature"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Absent",
+        "AgentSignatureReason": "NoSignature"
+      }
     },
     {
       "id": "another-tag",
@@ -693,11 +709,17 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "TagMismatch"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch",
+        "AgentSignatureAgent": "https://agent.example",
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
     },
     {
       "id": "no-tag",
@@ -721,11 +743,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "TagMismatch"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
     },
     {
       "id": "tag-other-case",
@@ -749,11 +771,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "TagMismatch"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
     },
     {
       "id": "unreadable-signature-input",
@@ -777,11 +799,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
     },
     {
       "id": "unreadable-signature",
@@ -805,11 +827,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
     },
     {
       "id": "tagged-label-not-in-signature",
@@ -833,11 +855,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
     },
     {
       "id": "repeated-tag-last-other",
@@ -861,11 +883,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "TagMismatch"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
     },
     {
       "id": "repeated-label-last-other",
@@ -889,11 +911,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "TagMismatch"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
     },
     {
       "id": "capital-label",
@@ -917,11 +939,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
     },
     {
       "id": "empty-signature",
@@ -945,11 +967,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
     },
     {
       "id": "tag-on-a-component",
@@ -973,11 +995,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "TagMismatch"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
     },
     {
       "id": "query-string",
@@ -1003,11 +1025,11 @@
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Absent",
-        "reason": "NoSignature"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Absent",
+        "AgentSignatureReason": "NoSignature"
+      }
     },
     {
       "id": "ten-members-none-tagged",
@@ -1031,11 +1053,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "TagMismatch"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
     },
     {
       "id": "second-line-unreadable",
@@ -1063,11 +1085,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
     },
     {
       "id": "input-member-a-boolean",
@@ -1091,12 +1113,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed",
-        "setsIsCrawler": true
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
     },
     {
       "id": "input-member-without-value",
@@ -1120,12 +1141,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed",
-        "setsIsCrawler": true
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
     },
     {
       "id": "input-member-inner-list-untagged",
@@ -1149,11 +1169,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "TagMismatch"
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
     },
     {
       "id": "token-tag",
@@ -1177,12 +1197,11 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "SignatureMismatch",
-        "setsIsCrawler": true
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
     },
     {
       "id": "signature-member-a-boolean",
@@ -1206,12 +1225,3432 @@
           "agent1=\"https://agent.example\""
         ]
       ],
-      "dotnet": {
-        "agentSignature": "Invalid",
-        "reason": "Malformed",
-        "setsIsCrawler": true
-      },
-      "setsIsCrawler": false
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "outcome-invalid",
+      "about": "Expired 10 seconds after it was made.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8D3Q9UrMv1XFcpTYyxZ9vrqr8V0qjSDjbxKw7vnBeVEv464jpBgiRc1ZpNZ7qAYA8KseIxGgHlMxWGlZifusBg==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=1735689610;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Expired",
+        "AgentSignatureAgent": "https://signature-agent.example",
+        "AgentSignatureKeyId": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+        "AgentSignatureAlgorithm": "ed25519",
+        "AgentSignatureCreated": "2025-01-01T00:00:00+00:00",
+        "AgentSignatureExpires": "2025-01-01T00:00:10+00:00",
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "outcome-verified",
+      "about": "The same as verified, with the host and the agent alone covered.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://signature-agent.example",
+        "AgentSignatureKeyId": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+        "AgentSignatureAlgorithm": "ed25519",
+        "AgentSignatureCreated": "2025-01-01T00:00:00+00:00",
+        "AgentSignatureExpires": "2124-12-08T00:00:00+00:00",
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "tag-differs-in-case",
+      "about": "Tagged Web-Bot-Auth, which is not web-bot-auth.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"Web-Bot-Auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
+    },
+    {
+      "id": "tag-on-inner-item",
+      "about": "The tag is a parameter of a component, not of the signature.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\";tag=\"web-bot-auth\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
+    },
+    {
+      "id": "tag-repeated-last-other",
+      "about": "The tag is given twice, last as other, and the last one counts.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\";tag=\"other\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
+    },
+    {
+      "id": "label-repeated-last-untagged",
+      "about": "Signature-Input has sig1 twice, the last untagged, and the last one counts.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\", sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
+    },
+    {
+      "id": "uppercase-label",
+      "about": "A label with a capital letter cannot be read as a key.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "Sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "Sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "trailing-comma",
+      "about": "Signature-Input ends in a comma.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\","
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "bad-base64",
+      "about": "The signature bytes hold a character outside base64.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==!:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "empty-signature-input",
+      "about": "Signature-Input is empty, an empty dictionary.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          ""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "tag-as-token",
+      "about": "The tag is written as a token, not a string.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=web-bot-auth"
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
+    },
+    {
+      "id": "tag-repeated-last-web-bot-auth",
+      "about": "The tag is given twice, last as web-bot-auth.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"other\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "label-repeated-last-tagged",
+      "about": "Signature-Input has sig1 twice, the last tagged.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\", sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "member-is-item",
+      "about": "The Signature-Input member is a bare item with the tag, not an inner list.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1;tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "member-is-boolean-item",
+      "about": "The Signature-Input member is the boolean item ?1 with the tag, not an inner list.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=?1;tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "inner-list-tagged",
+      "about": "The Signature-Input member is an inner list with the tag.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "inner-list-untagged",
+      "about": "The Signature-Input member is an inner list without the tag.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
+    },
+    {
+      "id": "signature-not-bytes",
+      "about": "The Signature member is a boolean, not a byte sequence.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=?1"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "signature-is-byte-sequence",
+      "about": "The Signature member is a Byte Sequence.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "signature-is-other-byte-sequence",
+      "about": "The Signature member is the Byte Sequence :AAAA:.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "signature-is-token",
+      "about": "The Signature member is the Token abc, not a Byte Sequence.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=abc"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "base64-without-padding",
+      "about": "The signature bytes without their = padding.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "ten-members-last-tagged",
+      "about": "Ten members in each header, only the last tagged.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig2=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:, sig3=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:, sig4=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:, sig5=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:, sig6=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:, sig7=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:, sig8=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:, sig9=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:, sig10=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:, sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig2=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\", sig3=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\", sig4=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\", sig5=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\", sig6=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\", sig7=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\", sig8=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\", sig9=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\", sig10=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\", sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "signature-empty-byte-sequence",
+      "about": "The Signature member is the empty Byte Sequence ::.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=::"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "empty-inner-list-tagged",
+      "about": "The Signature-Input member is an empty Inner List with the tag.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=();tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "MissingParameter"
+      }
+    },
+    {
+      "id": "signature-input-first-line-empty",
+      "about": "Signature-Input on two field lines, the first empty, so it starts with a comma and is no dictionary.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          ""
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null,
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "lowercase-header-names",
+      "about": "The three header names in lower case.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "signature-input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "signature-agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "tabs-around-values",
+      "about": "A tab before and after each header value.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "\tsig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:\t"
+        ],
+        [
+          "Signature-Input",
+          "\tsig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\"\t"
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "capital-header-names",
+      "about": "The three header names in capitals.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "SIGNATURE",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "SIGNATURE-INPUT",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "SIGNATURE-AGENT",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "signature-input-last-line-empty",
+      "about": "Signature-Input on two field lines, the last empty, so it ends with a comma and is no dictionary.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Input",
+          ""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null,
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "signature-input-middle-line-empty",
+      "about": "Signature-Input on three field lines, the middle one empty, so it has two commas together and is no dictionary.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig0=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:, sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig0=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"other\""
+        ],
+        [
+          "Signature-Input",
+          ""
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null,
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "signature-first-line-empty",
+      "about": "Signature on two field lines, the first empty, so it starts with a comma and is no dictionary.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          ""
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null,
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "signature-input-every-line-empty",
+      "about": "Signature-Input on two field lines, both empty, so it is a comma alone and is no dictionary.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          ""
+        ],
+        [
+          "Signature-Input",
+          ""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "both-headers-empty",
+      "about": "Signature and Signature-Input both empty, so the request has no signature.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          ""
+        ],
+        [
+          "Signature-Input",
+          ""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Absent",
+        "AgentSignatureReason": "NoSignature",
+        "AgentSignatureAgent": null,
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "signature-input-second-line-unreadable",
+      "about": "Signature-Input on two field lines, the second unreadable, so the whole value is.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Input",
+          "("
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "signature-second-line-unreadable",
+      "about": "Signature on two field lines, the second unreadable, so the whole value is.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature",
+          "sig2=:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "signature-agent-on-two-lines",
+      "about": "Signature-Agent on two field lines, the second holding the covered member.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent0=\"https://other-agent.example\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://signature-agent.example",
+        "AgentSignatureKeyId": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+        "AgentSignatureAlgorithm": "ed25519",
+        "AgentSignatureCreated": "2025-01-01T00:00:00+00:00",
+        "AgentSignatureExpires": "2124-12-08T00:00:00+00:00",
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "trailing-comma-in-signature",
+      "about": "Signature ends in a comma.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:,"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "member-is-tagged-token",
+      "about": "The Signature-Input member is the Token abc with the tag, not an inner list.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=abc;tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "label-repeated-last-other",
+      "about": "Signature-Input has sig1 twice, the last tagged other, and the last one counts.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\", sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"other\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "TagMismatch"
+      }
+    },
+    {
+      "id": "space-after-semicolon",
+      "about": "A space after the semicolon before a parameter.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\"); created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";  tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://signature-agent.example",
+        "AgentSignatureKeyId": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+        "AgentSignatureAlgorithm": "ed25519",
+        "AgentSignatureCreated": "2025-01-01T00:00:00+00:00",
+        "AgentSignatureExpires": "2124-12-08T00:00:00+00:00",
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "expired-now",
+      "about": "Expired two minutes ago, which is more than the clock skew.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=<now-300>;expires=<now-120>;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Expired"
+      }
+    },
+    {
+      "id": "expired-within-skew",
+      "about": "Expired 20 seconds ago, which is within the clock skew.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=<now-300>;expires=<now-20>;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "created-in-the-future",
+      "about": "Made five minutes from now, which is more than the clock skew.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=<now+300>;expires=<now+600>;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "NotYetValid"
+      }
+    },
+    {
+      "id": "created-within-skew",
+      "about": "Made 30 seconds from now, which is within the clock skew.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=<now+30>;expires=<now+600>;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "no-created",
+      "about": "No created parameter.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "MissingParameter",
+        "AgentSignatureKeyId": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+        "AgentSignatureAlgorithm": "ed25519",
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": "2124-12-08T00:00:00+00:00",
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "no-expires",
+      "about": "No expires parameter.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "MissingParameter",
+        "AgentSignatureCreated": "2025-01-01T00:00:00+00:00",
+        "AgentSignatureExpires": null
+      }
+    },
+    {
+      "id": "no-keyid",
+      "about": "No keyid parameter.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "MissingParameter",
+        "AgentSignatureKeyId": null
+      }
+    },
+    {
+      "id": "keyid-as-token",
+      "about": "The keyid is written as a token, so it is read as absent.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=abc;alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "MissingParameter",
+        "AgentSignatureKeyId": null
+      }
+    },
+    {
+      "id": "created-out-of-range",
+      "about": "The created parameter is later than the year 9999.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=999999999999999;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureCreated": null
+      }
+    },
+    {
+      "id": "every-derived-component",
+      "about": "Covers each part of the request line, the host, and the scheme.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@scheme\" \"@method\" \"@path\" \"@query\" \"@target-uri\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"abc-123\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://signature-agent.example",
+        "AgentSignatureKeyId": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+        "AgentSignatureAlgorithm": "ed25519",
+        "AgentSignatureCreated": "2025-01-01T00:00:00+00:00",
+        "AgentSignatureExpires": "2124-12-08T00:00:00+00:00",
+        "AgentSignatureNonce": "abc-123"
+      }
+    },
+    {
+      "id": "query-covered-and-absent",
+      "about": "Covers the query of a request that has none, which is an empty query.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@query\" \"@target-uri\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "another-path",
+      "about": "The headers of outcome-verified with the path covered, on another path.",
+      "path": "/wba",
+      "query": [
+        [
+          "another",
+          "path"
+        ]
+      ],
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "get-method",
+      "about": "A GET request that covers its method.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "nonce-with-escapes",
+      "about": "The nonce holds a quote and a backslash, each written with a backslash before it.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"a\\\"b\\\\c\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureNonce": "a\"b\\c"
+      }
+    },
+    {
+      "id": "alg-as-token",
+      "about": "The alg is written as a token, so it is read as absent.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=ed25519;tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAlgorithm": null
+      }
+    },
+    {
+      "id": "alg-hmac",
+      "about": "The alg names an algorithm with a shared key.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"hmac-sha256\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAlgorithm": "hmac-sha256"
+      }
+    },
+    {
+      "id": "agent-not-covered",
+      "about": "The signature does not cover Signature-Agent.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "NoAgent"
+      }
+    },
+    {
+      "id": "agent-label-not-found",
+      "about": "The signature covers a Signature-Agent member that the header does not have.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent2\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "NoAgent"
+      }
+    },
+    {
+      "id": "agent-in-doubt",
+      "about": "The signature covers the whole of a Signature-Agent header with two members.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\", agent2=\"https://other-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "NoAgent"
+      }
+    },
+    {
+      "id": "agent-whole-header",
+      "about": "The signature covers the whole of a Signature-Agent header with one member.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://signature-agent.example",
+        "AgentSignatureKeyId": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+        "AgentSignatureAlgorithm": "ed25519",
+        "AgentSignatureCreated": "2025-01-01T00:00:00+00:00",
+        "AgentSignatureExpires": "2124-12-08T00:00:00+00:00",
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "agent-older-form",
+      "about": "Signature-Agent is one quoted string, as earlier drafts had it.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://signature-agent.example",
+        "AgentSignatureKeyId": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+        "AgentSignatureAlgorithm": "ed25519",
+        "AgentSignatureCreated": "2025-01-01T00:00:00+00:00",
+        "AgentSignatureExpires": "2124-12-08T00:00:00+00:00",
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "agent-over-http",
+      "about": "The agent has an http address, where the specification allows only https.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"http://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "agent-of-another-type",
+      "about": "The agent has a type the specification does not define.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\";type=\"other\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "agent-inline",
+      "about": "The agent holds its keys in a data: URI.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"data:application/http-message-signatures-directory+json;base64,e30=\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "InlineDirectory",
+        "AgentSignatureAgent": "data:application/http-message-signatures-directory+json;base64,e30="
+      }
+    },
+    {
+      "id": "unbound",
+      "about": "The signature covers neither @authority nor @target-uri.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@method\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "UnboundSignature",
+        "AgentSignatureAgent": "https://signature-agent.example",
+        "AgentSignatureKeyId": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+        "AgentSignatureAlgorithm": "ed25519",
+        "AgentSignatureCreated": "2025-01-01T00:00:00+00:00",
+        "AgentSignatureExpires": "2124-12-08T00:00:00+00:00",
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "another-header-covered",
+      "about": "The signature covers a header that is not one of those read.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"content-type\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "ComponentUnavailable",
+        "AgentSignatureAgent": "https://signature-agent.example",
+        "AgentSignatureKeyId": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+        "AgentSignatureAlgorithm": "ed25519",
+        "AgentSignatureCreated": "2025-01-01T00:00:00+00:00",
+        "AgentSignatureExpires": "2124-12-08T00:00:00+00:00",
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "component-of-a-response",
+      "about": "A component with the req parameter, which only a response has.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\";req \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "ComponentUnavailable"
+      }
+    },
+    {
+      "id": "base-too-large",
+      "about": "The nonce alone is longer than the largest signature base.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"<a*66000>\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "BaseTooLarge",
+        "AgentSignatureKeyId": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U"
+      }
+    },
+    {
+      "id": "two-tagged-first-expired",
+      "about": "Two tagged signatures, the first expired, whose outcome is given as neither is verified.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:, sig2=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=1735689610;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\", sig2=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Expired",
+        "AgentSignatureExpires": "2025-01-01T00:00:10+00:00"
+      }
+    },
+    {
+      "id": "no-user-agent",
+      "about": "A signed request with no User-Agent header.",
+      "path": "/articles/varnish",
+      "headers": [
+        [
+          "Signature",
+          "sig1=:oUvuEIAZNdNiRi5m3ZPvWzWcFwNg4YjC4o9GwofWK6N4fPU9d12wi9TCAer7XVN8FMwpoJv9wbBTOBaTF0hPBQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\" \"@path\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";nonce=\"parity-nonce\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://agent.example",
+        "AgentSignatureKeyId": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+        "AgentSignatureAlgorithm": "ed25519",
+        "AgentSignatureCreated": "2025-01-01T00:00:00+00:00",
+        "AgentSignatureExpires": "2124-12-08T00:00:00+00:00",
+        "AgentSignatureNonce": "parity-nonce"
+      }
+    },
+    {
+      "id": "no-user-agent-unsigned",
+      "about": "An unsigned request with no User-Agent header.",
+      "path": "/articles/varnish",
+      "headers": [],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Absent",
+        "AgentSignatureReason": "NoSignature"
+      }
+    },
+    {
+      "id": "no-break-space-before-signature",
+      "about": "Only spaces and tabs are left out, so a no-break space before the value stays.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          " sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "no-break-space-after-signature",
+      "about": "A no-break space after the value stays too.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA: "
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "agent-host-underscore",
+      "about": "The host of the agent has an underscore, which is read.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://a_b.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://a_b.example"
+      }
+    },
+    {
+      "id": "agent-host-empty-label",
+      "about": "The host of the agent has an empty label.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://a..b\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null
+      }
+    },
+    {
+      "id": "agent-host-percent",
+      "about": "The host of the agent has a percent sign.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://a%67ent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null
+      }
+    },
+    {
+      "id": "agent-host-underscore-first",
+      "about": "A label of the host starts with an underscore.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://a._b.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null
+      }
+    },
+    {
+      "id": "agent-host-longest-label",
+      "about": "A label of the host has 63 characters, the most it can have.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example"
+      }
+    },
+    {
+      "id": "agent-host-final-dot",
+      "about": "The host ends with a dot.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://agent.example.\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://agent.example."
+      }
+    },
+    {
+      "id": "agent-host-numbers",
+      "about": "The host has labels of digits, and is no IPv4 address.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://1.2.3.256\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://1.2.3.256"
+      }
+    },
+    {
+      "id": "agent-port-empty",
+      "about": "The port is empty, so there is none.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://agent.example:\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://agent.example:"
+      }
+    },
+    {
+      "id": "agent-host-zone-id",
+      "about": "The host of the agent is an IPv6 address with a zone id.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://[fe80::1%25eth0]\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null
+      }
+    },
+    {
+      "id": "agent-host-ipv6",
+      "about": "The host of the agent is an IPv6 address.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://[2001:db8::1]\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://[2001:db8::1]"
+      }
+    },
+    {
+      "id": "agent-port-out-of-range",
+      "about": "The port of the agent is over 65535.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://agent.example:65536\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null
+      }
+    },
+    {
+      "id": "agent-cimd-backslash",
+      "about": "The address of the card has a backslash.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://agent.example\\\\card\";type=cimd"
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null
+      }
+    },
+    {
+      "id": "bs-on-authority",
+      "about": "The component @authority is covered with the parameter bs, so it is not rebuilt.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\";bs \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "ComponentUnavailable"
+      }
+    },
+    {
+      "id": "tr-on-method",
+      "about": "The component @method is covered with the parameter tr, so it is not rebuilt.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\";tr \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "ComponentUnavailable"
+      }
+    },
+    {
+      "id": "sf-on-signature-agent",
+      "about": "The component signature-agent is covered with the parameter sf, so it is not rebuilt.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";sf \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "ComponentUnavailable"
+      }
+    },
+    {
+      "id": "path-outside-ascii",
+      "about": "The path is covered and has a character outside ASCII.",
+      "path": "/café",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@path\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "ComponentUnavailable"
+      }
+    },
+    {
+      "id": "path-outside-ascii-not-covered",
+      "about": "The path has a character outside ASCII and is not covered.",
+      "path": "/café",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "host-outside-ascii",
+      "about": "The host has a character outside ASCII.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Host",
+          "café.example"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "ComponentUnavailable"
+      }
+    },
+    {
+      "id": "agent-card-address",
+      "about": "The agent is an https address with a path, a query, and a percent encoding.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example/card%20one.json?a=b\";type=cimd"
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://signature-agent.example/card%20one.json?a=b"
+      }
+    },
+    {
+      "id": "agent-address-with-a-space",
+      "about": "The address holds a space, so it is not a URI (RFC 3986).",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example/card one.json\";type=cimd"
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "agent-address-with-a-bar",
+      "about": "The address holds a vertical bar, so it is not a URI (RFC 3986).",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example/keys|one\";type=jwks_uri"
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "agent-address-with-a-bad-percent",
+      "about": "The address holds a percent sign that two hexadecimal digits do not follow, so it is not a URI (RFC 3986).",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example/keys%2\";type=jwks_uri"
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "agent-directory-with-a-path",
+      "about": "The address of a key directory has a path, where the specification allows only an origin.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example/keys\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "agent-inline-with-a-space",
+      "about": "The base64 of the data: URI holds a space, so it cannot be read.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"data:application/http-message-signatures-directory+json;base64,e3 0=\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "path-as-structured-field",
+      "about": "Covers @path with the sf parameter, which asks for a value to be written another way.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@path\";sf \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "ComponentUnavailable"
+      }
+    },
+    {
+      "id": "method-as-byte-sequence",
+      "about": "Covers @method with the bs parameter, which asks for a value to be written another way.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@method\";bs \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "ComponentUnavailable"
+      }
+    },
+    {
+      "id": "query-from-trailers",
+      "about": "Covers @query with the tr parameter, which asks for the value in the trailers.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@query\";tr \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "ComponentUnavailable"
+      }
+    },
+    {
+      "id": "query-outside-ascii-covered",
+      "about": "Covers a query that holds a byte outside ASCII, which a signature base cannot (RFC 9421 section 2.5).",
+      "path": "/wba?a=café",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"@query\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "ComponentUnavailable"
+      }
+    },
+    {
+      "id": "query-outside-ascii-not-covered",
+      "about": "The query holds a byte outside ASCII, and the signature does not cover it.",
+      "path": "/wba?a=café",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable"
+      }
+    },
+    {
+      "id": "agent-host-name",
+      "about": "A host name with an underscore, hyphens, a label of digits, a dot at the end, and a port.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://agent_1-.xn--a.1.example.:8443\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "DirectoryUnavailable",
+        "AgentSignatureAgent": "https://agent_1-.xn--a.1.example.:8443"
+      }
+    },
+    {
+      "id": "agent-host-starts-with-a-hyphen",
+      "about": "A label of the host name starts with a hyphen, so it is not a host name.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "agent-host-with-a-long-label",
+      "about": "A label of the host name has 64 characters, where the most is 63 (RFC 1035 section 2.3.4).",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed"
+      }
+    },
+    {
+      "id": "signature-middle-line-empty",
+      "about": "Signature on three field lines, the middle one empty, so it has two commas together and is no dictionary.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig0=:AAAA:"
+        ],
+        [
+          "Signature",
+          ""
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null,
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "signature-last-line-empty",
+      "about": "Signature on two field lines, the last empty, so it ends with a comma and is no dictionary.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature",
+          ""
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null,
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "signature-agent-last-line-empty",
+      "about": "Signature-Agent on two field lines, the last empty, so it ends with a comma and is no dictionary.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ],
+        [
+          "Signature-Agent",
+          ""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null
+      }
+    },
+    {
+      "id": "empty-signature-alone",
+      "about": "An empty Signature with no Signature-Input, so the request has no signature.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          ""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Absent",
+        "AgentSignatureReason": "NoSignature",
+        "AgentSignatureAgent": null,
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "empty-signature-input-alone",
+      "about": "An empty Signature-Input with no Signature, so the request has no signature.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature-Input",
+          ""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Absent",
+        "AgentSignatureReason": "NoSignature",
+        "AgentSignatureAgent": null,
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "both-headers-spaces-and-tabs",
+      "about": "Signature and Signature-Input hold spaces and tabs alone, which are trimmed, so both are empty.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          " \t "
+        ],
+        [
+          "Signature-Input",
+          "\t \t"
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Absent",
+        "AgentSignatureReason": "NoSignature",
+        "AgentSignatureAgent": null,
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "signature-every-line-empty",
+      "about": "Signature on two field lines, both empty, so it is a comma alone and is no dictionary.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          ""
+        ],
+        [
+          "Signature",
+          ""
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null,
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "signature-every-line-empty-alone",
+      "about": "The two empty Signature lines with no Signature-Input.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          ""
+        ],
+        [
+          "Signature",
+          ""
+        ],
+        [
+          "Signature-Agent",
+          "agent1=\"https://signature-agent.example\""
+        ]
+      ],
+      "setsIsCrawler": false,
+      "module": {
+        "AgentSignature": "Invalid",
+        "AgentSignatureReason": "Malformed",
+        "AgentSignatureAgent": null,
+        "AgentSignatureKeyId": null,
+        "AgentSignatureAlgorithm": null,
+        "AgentSignatureCreated": null,
+        "AgentSignatureExpires": null,
+        "AgentSignatureNonce": null
+      }
+    },
+    {
+      "id": "signature-agent-empty",
+      "about": "An empty Signature-Agent, which is the same as none.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Signature",
+          "sig1=:8MdZGA1B/SXYvyoCY/IYPQlHZOSsbPKy16lxI+ugPZ7dWZiDVnttm/CITHWS6uqYE0k1IrDPy/M7OtYDknsiDQ==:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");created=1735689600;expires=4889289600;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          ""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "NoAgent",
+        "AgentSignatureAgent": null
+      }
     }
   ]
 }

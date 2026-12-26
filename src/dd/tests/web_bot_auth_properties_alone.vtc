@@ -1,0 +1,76 @@
+#
+# This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+# Copyright 2026 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
+# Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+#
+# This Original Work is licensed under the European Union Public Licence (EUPL)
+# v.1.2 and is subject to its terms as set out below.
+#
+# If a copy of the EUPL was not distributed with this file, You can obtain
+# one at https://opensource.org/licenses/EUPL-1.2.
+#
+# The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+# amended by the European Commission) shall be deemed incompatible for
+# the purposes of the Work and the provisions of the compatibility
+# clause in Article 5 of the EUPL shall not apply.
+#
+# If using the Work as, or as part of, a network application, by
+# including the attribution notice(s) required under Article 5 of the EUPL
+# in the end user terms of the application under an appropriate heading,
+# such notice(s) shall fulfill the requirements of that article.
+#
+
+varnishtest "A VCL can name AgentSignature properties and no property of the data file"
+
+server s1 -repeat 20 {
+	rxreq
+	txresp
+} -start
+
+${vcache} v1 -vcl+backend {
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.set_properties("AgentSignature, agentsignaturereason");
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_deliver {
+		if (req.url == "/reload") {
+			fiftyonedegrees.reload();
+		}
+		set resp.http.wba = fiftyonedegrees.match_all("AgentSignature,AgentSignatureReason,AgentSignatureKeyId,IsCrawler");
+		set resp.http.single = fiftyonedegrees.match_single(req.http.user-agent, "AgentSignature");
+		set resp.http.mobile = fiftyonedegrees.match_all("IsMobile");
+		set resp.http.evidence = fiftyonedegrees.evidence_used();
+		fiftyonedegrees.set_resp_headers();
+	}
+} -start
+
+client c1 {
+	# No property of the data file was named, so it has none.
+	txreq -url "/" \
+		-hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";alg="ed25519";nonce="abc";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.wba == "Unverified,DirectoryUnavailable,key1,True"
+	expect resp.http.single == "Unverified"
+	expect resp.http.mobile == "N/A"
+
+	txreq -url "/reload" \
+		-hdr "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+	rxresp
+	expect resp.http.wba == "Absent,NoSignature,N/A,N/A"
+	expect resp.http.single == "Absent"
+	expect resp.http.mobile == "N/A"
+} -run
+
+# A list that names nothing the module can give still stops the VCL.
+${vcache} v1 -errvcl "vmod_fiftyonedegrees: " {
+	backend default { .host = "${s1_addr}"; .port = "${s1_port}"; }
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.set_properties("NotAProperty");
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+}
