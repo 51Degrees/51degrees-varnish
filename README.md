@@ -149,8 +149,8 @@ These settings should be set before calling `fiftyonedegrees.start`.
 - ``set_use_predictive_graph`` (defaults is determined by the performance profile). Set whether the predictive optimized graph should be used.
 -  ``set_delimiter`` (defaults to ``','``). Sets the delimiter to separate values with.
 -  ``set_properties`` (defaults to all properties). Sets the properties to initialize.
-- ``set_web_bot_auth_clock_skew`` (defaults to ``60``). Sets the seconds allowed on the times of a [Web Bot Auth](#web-bot-auth) signature.
-- ``set_web_bot_auth_max_lifetime`` (defaults to ``0``, no limit). Sets the longest time in seconds a Web Bot Auth signature can be valid for.
+- ``set_web_bot_auth_clock_skew`` (defaults to ``60``). Sets the number of seconds allowed on the times of a [Web Bot Auth](#web-bot-auth) signature.
+- ``set_web_bot_auth_max_lifetime`` (defaults to ``0``, no limit). Sets the longest time, in seconds, that a Web Bot Auth signature can be valid for.
 - ``set_web_bot_auth_older_signature_agent`` (defaults to ``YES``). Sets whether the older form of the ``Signature-Agent`` header is read.
 
 ## Usage
@@ -302,7 +302,7 @@ These are the functions of the `fiftyonedegrees` module which find a device. The
 | `get_javascript_all(property)` | As `match_all`, returning the JavaScript in the property. |
 | `get_javascript_single(userAgent, property)` | As `match_single`, returning the JavaScript in the property. |
 
-Each of them also gives the [AgentSignature properties](#agentsignature-properties), which come from the headers of the request and not from the data file.
+Each of them also gives the [AgentSignature properties](#agentsignature-properties), which come from the request's headers and not from the data file.
 
 ### Required properties
 
@@ -332,7 +332,7 @@ A single header such as `User-Agent`, or a pseudo header (several headers read a
 
 ### Web Bot Auth
 
-A request that carries a Web Bot Auth signature says it was sent by an automated agent, so `match_all`, `match_ua_client_hints` and `match_single` give `IsCrawler` as `True` for it, whatever `User-Agent` they read.
+A request that carries a Web Bot Auth signature says it was sent by an automated agent, so `match_all`, `match_ua_client_hints`, and `match_single` give `IsCrawler` as `True` for it, whatever `User-Agent` they read.
 
 A request carries one when it has all of these, as section 5.2 of [draft-ietf-webbotauth-httpsig-protocol-01](https://datatracker.ietf.org/doc/html/draft-ietf-webbotauth-httpsig-protocol-01#section-5.2) and [RFC 9421](https://www.rfc-editor.org/rfc/rfc9421.html) have it:
 
@@ -341,19 +341,19 @@ A request carries one when it has all of these, as section 5.2 of [draft-ietf-we
 - with the parameter `tag` set to the string `"web-bot-auth"` (RFC 9421 section 2.3)
 - and a member of `Signature` with the same label whose value is a Byte Sequence (RFC 9421 section 4.2)
 
-Both headers are read as RFC 8941 dictionaries. A header sent on more than one line is read as one, its lines joined with a comma and a space. A signature header with no value is read as if it weren't sent. Whether the signature would verify does not matter.
+Both headers are read as RFC 8941 dictionaries. A header sent on more than one line is read as one header, with its lines joined by a comma and a space. A signature header with no value is read as if it weren't sent. It doesn't matter whether the signature would verify.
 
-These requests are left as Device Detection finds them: one with only one of the two headers, one with a header that cannot be read, one whose signatures carry another tag or none, one whose tagged `Signature-Input` member is not an Inner List, one whose `tag` is written as a Token rather than a string, one whose `Signature` member for the tagged label is not a Byte Sequence, and one with a `Signature-Agent` header alone. Headers are read from the request, never from query arguments. `IsCrawler` is `True` for a signed request even with a data file that does not have the property, such as the Lite file, or when `set_properties` leaves it out. The signature belongs to the request, so `match_single` gives `True` too, whatever User-Agent it is given.
+A request is left as Device Detection finds it when the request has only one of the two headers, has a header that can't be read, carries signatures with another tag or none, has a tagged `Signature-Input` member that isn't an Inner List, has a `tag` written as a Token rather than a string, has a `Signature` member for the tagged label that isn't a Byte Sequence, or has a `Signature-Agent` header alone. Headers are read from the request and never from query arguments. `IsCrawler` is `True` for a signed request even when the data file doesn't have the property, as with the Lite file, or when `set_properties` leaves the property out. The signature belongs to the request, so `match_single` gives `True` too, whatever User-Agent it is given.
 
 #### AgentSignature properties
 
-The `AgentSignature` properties say what the headers of a request tell about its signature. Ask for them by name in the same way as a device property, in any letter case. They work with every data file, the Lite file included, and for a request with no `User-Agent`.
+The `AgentSignature` properties say what a request's headers tell about its signature. Ask for them by name, in any letter case, in the same way as a device property. They work with every data file, the Lite file included, and they work for a request with no `User-Agent`.
 
 ```
 set resp.http.x-agent = fiftyonedegrees.match_all("AgentSignature,AgentSignatureReason,AgentSignatureAgent");
 ```
 
-gives a header like `x-agent: Unverified,DirectoryUnavailable,https://signature-agent.example`.
+gives a header such as `x-agent: Unverified,DirectoryUnavailable,https://signature-agent.example`.
 
 | Property | Value |
 | --- | --- |
@@ -373,15 +373,15 @@ gives a header like `x-agent: Unverified,DirectoryUnavailable,https://signature-
 | `Invalid` | `Malformed`, `TagMismatch`, `MissingParameter`, `NotYetValid`, `Expired`, `UnboundSignature` |
 | `Unverified` | `NoAgent`, `InlineDirectory`, `ComponentUnavailable`, `BaseTooLarge`, `DirectoryUnavailable` |
 
-The module verifies no signature, fetches no key directory, and makes no network call. So a signature that passes every check of the headers gives `Unverified` with the reason `DirectoryUnavailable`. The specification defines that reason as "The key directory could not be fetched or could not be read", and the module fetches none. The [reason codes](https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#reason-codes) table defines all of them.
+The module doesn't verify a signature, fetch a key directory, or make a network call, so a signature that passes every check of the headers gives `Unverified` with the reason `DirectoryUnavailable`. The specification defines that reason as "The key directory could not be fetched or could not be read", and the module fetches no key directory. `BaseTooLarge` means that the text the signature covers would be more than 64 KB, so it wasn't checked. The [reason codes](https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#reason-codes) table defines the other reasons.
 
-A property with no value gives `N/A`, as any property that is not available does. The specification's message for why goes to the Varnish log as a `Debug` record, which `varnishd -p vsl_mask=+Debug` turns on. `get_javascript_all` and `get_javascript_single` give their usual comment in its place.
+A property with no value gives `N/A`, as any property that isn't available does. The specification's message for why goes to the Varnish log as a `Debug` record, which `varnishd -p vsl_mask=+Debug` turns on. `get_javascript_all` and `get_javascript_single` give their usual comment in its place.
 
-A `set_properties` list can name these properties, and does not need to. When it names no property that the data file has, no property of the data file is loaded.
+A `set_properties` list can name these properties but doesn't need to. When the list names no property that the data file has, no property of the data file is loaded.
 
 #### Web Bot Auth settings
 
-Set these in `vcl_init` before `start`. A value that cannot be used stops the VCL from loading, with a message that names the setting.
+Set these in `vcl_init` before `start`. A value that can't be used stops the VCL from loading and gives a message that names the setting.
 
 | Function | Default | Value |
 | --- | --- | --- |
@@ -400,13 +400,13 @@ sub vcl_init {
 
 #### What is read from the request
 
-The `Signature`, `Signature-Input`, and `Signature-Agent` headers are read from `req` as VCL has left them. The `Host` header, the method, the path, and the query are those the request arrived with, whatever VCL has set since. An ESI include counts as part of the request for its page.
+The `Signature`, `Signature-Input`, and `Signature-Agent` headers are read from `req` as VCL has left them. The `Host` header, the method, the path, and the query are the ones the request arrived with, whatever VCL has set since. An ESI include counts as part of the request for its page.
 
-The scheme is that of the connection, and no header such as `X-Forwarded-Proto` changes it. A connection that Varnish takes TLS on is `https`. One with the PROXY protocol has the scheme its PROXY header gives, and none where that header says nothing of TLS. Any other is `http`. A signature that covers `@scheme` or `@target-uri` gives `ComponentUnavailable` where the scheme is not known.
+The scheme is the connection's scheme, and no header such as `X-Forwarded-Proto` changes it. A connection that Varnish takes TLS on is `https`. A connection with the PROXY protocol has the scheme its PROXY header gives, and has no scheme where that header says nothing of TLS. Any other connection is `http`. A signature that covers `@scheme` or `@target-uri` gives `ComponentUnavailable` where the scheme isn't known.
 
-In `vcl_backend_fetch` and the other backend methods there is no `req`, so the headers and the request line are read from `bereq`, which Varnish copies from `req`. The scheme is not known there. Every match function gives the signature's values there, and `match_single` also gives those of the User-Agent it is given. `match_all` and `match_ua_client_hints` read no other evidence there.
+There's no `req` in `vcl_backend_fetch` and the other backend methods, so the headers and the request line are read from `bereq`, which Varnish copies from `req`. The scheme isn't known there. Every match function gives the signature's values there, and `match_single` also gives the values of the User-Agent it is given. `match_all` and `match_ua_client_hints` read no other evidence there.
 
-`evidence_used` lists the headers that change these answers, being `Signature`, `Signature-Input`, `Signature-Agent`, and `Host`. It lists those the request has, when it has a `Signature` or a `Signature-Input` header. A cached response that depends on these properties or on `IsCrawler` must vary on them.
+`evidence_used` lists the headers that change these answers, which are `Signature`, `Signature-Input`, `Signature-Agent`, and `Host`. It lists the ones the request has, when the request has a `Signature` or a `Signature-Input` header. A cached response that depends on these properties or on `IsCrawler` must vary on those headers.
 
 ### Passing values to the backend
 
