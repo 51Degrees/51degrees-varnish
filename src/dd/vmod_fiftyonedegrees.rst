@@ -1,69 +1,73 @@
 ..
 .. NB:  This file is machine generated, DO NOT EDIT!
 ..
-.. Edit vmod.vcc and run make instead
+.. Edit ./vmod_fiftyonedegrees.vcc and run make instead
 ..
 
-.. role:: ref(emphasis)
 
-.. _vmod_fiftyonedegrees(4):
+:tocdepth: 1
 
-====================
-vmod_fiftyonedegrees
-====================
+.. _vmod_fiftyonedegrees(3):
 
--------------------------------
-51Degrees Device Detection VMOD
--------------------------------
-
-:Manual section: 4
+======================================================
+VMOD fiftyonedegrees - 51Degrees Device Detection VMOD
+======================================================
 
 SYNOPSIS
 ========
 
+.. parsed-literal::
 
-::
-
-   import fiftyonedegrees [from "path"] ;
+  import fiftyonedegrees [as name] [from "path"]
+  
+  :ref:`fiftyonedegrees.start()`
    
-   VOID start(STRING filePath)
-  
-   VOID reload([STRING filePath])
-  
-   STRING match_all(STRING properties)
-  
-   STRING match_single(STRING userAgent, STRING properties)
-  
-   STRING evidence_used()
-  
-   VOID set_resp_headers()
-  
-   VOID set_properties(STRING properties)
-  
-   VOID set_delimiter(STRING delimiter)
-  
-   VOID set_performance_profile(STRING performanceProfile)
-  
-   VOID set_drift(INT drift)
-  
-   VOID set_difference(INT difference)
-  
-   VOID set_max_concurrency(INT concurrency)
-  
-   VOID set_allow_unmatched(STRING allowUnmatched)
-  
-   VOID set_use_performance_graph(STRING usePerformanceGraph)
-  
-   VOID set_use_predictive_graph(STRING usePredictiveGraph)
-  
-   STRING get_dataset_name()
-  
-   STRING get_dataset_format()
-  
-   STRING get_dataset_published_date()
-  
-
-
+  :ref:`fiftyonedegrees.reload()`
+   
+  :ref:`fiftyonedegrees.match_all()`
+   
+  :ref:`fiftyonedegrees.match_single()`
+   
+  :ref:`fiftyonedegrees.match_ua_client_hints()`
+   
+  :ref:`fiftyonedegrees.get_javascript_all()`
+   
+  :ref:`fiftyonedegrees.get_javascript_single()`
+   
+  :ref:`fiftyonedegrees.evidence_used()`
+   
+  :ref:`fiftyonedegrees.set_resp_headers()`
+   
+  :ref:`fiftyonedegrees.set_properties()`
+   
+  :ref:`fiftyonedegrees.set_web_bot_auth_clock_skew()`
+   
+  :ref:`fiftyonedegrees.set_web_bot_auth_max_lifetime()`
+   
+  :ref:`fiftyonedegrees.set_web_bot_auth_older_signature_agent()`
+   
+  :ref:`fiftyonedegrees.set_delimiter()`
+   
+  :ref:`fiftyonedegrees.set_performance_profile()`
+   
+  :ref:`fiftyonedegrees.set_drift()`
+   
+  :ref:`fiftyonedegrees.set_difference()`
+   
+  :ref:`fiftyonedegrees.set_max_concurrency()`
+   
+  :ref:`fiftyonedegrees.set_allow_unmatched()`
+   
+  :ref:`fiftyonedegrees.set_use_performance_graph()`
+   
+  :ref:`fiftyonedegrees.set_use_predictive_graph()`
+   
+  :ref:`fiftyonedegrees.get_dataset_name()`
+   
+  :ref:`fiftyonedegrees.get_dataset_format()`
+   
+  :ref:`fiftyonedegrees.get_dataset_published_date()`
+   
 DESCRIPTION
 ===========
 
@@ -75,30 +79,7 @@ fiftyonedegrees.start(datafilepath),
 then get a match property from a requesting device with
 fiftyonedegrees.match_*(propertyname).
 
-CONTENTS
-========
-
-* :ref:`func_evidence_used`
-* :ref:`func_get_dataset_format`
-* :ref:`func_get_dataset_name`
-* :ref:`func_get_dataset_published_date`
-* :ref:`func_match_all`
-* :ref:`func_match_single`
-* :ref:`func_reload`
-* :ref:`func_set_allow_unmatched`
-* :ref:`func_set_delimiter`
-* :ref:`func_set_difference`
-* :ref:`func_set_drift`
-* :ref:`func_set_max_concurrency`
-* :ref:`func_set_performance_profile`
-* :ref:`func_set_properties`
-* :ref:`func_set_resp_headers`
-* :ref:`func_set_use_performance_graph`
-* :ref:`func_set_use_predictive_graph`
-* :ref:`func_start`
-
-
-.. _func_start:
+.. _fiftyonedegrees.start():
 
 VOID start(STRING filePath)
 ---------------------------
@@ -116,8 +97,7 @@ Example
 
                 fiftyonedegrees.start("/path/to/51Degrees.dat");
 
-
-.. _func_reload:
+.. _fiftyonedegrees.reload():
 
 VOID reload([STRING filePath])
 ------------------------------
@@ -131,8 +111,7 @@ Description
 	with the configuration used when the resource manager was first
 	initialized.
 
-
-.. _func_match_all:
+.. _fiftyonedegrees.match_all():
 
 STRING match_all(STRING properties)
 -----------------------------------
@@ -149,13 +128,28 @@ Description
 	signature, being a Signature and a Signature-Input header with a
 	signature tagged web-bot-auth, gives IsCrawler as True, whether or
 	not the signature would verify.
+
+	The properties AgentSignature, AgentSignatureReason,
+	AgentSignatureAgent, AgentSignatureKeyId, AgentSignatureAlgorithm,
+	AgentSignatureCreated, AgentSignatureExpires, and AgentSignatureNonce
+	say what the headers of the request tell about the signature, with any
+	data file. AgentSignaturePurpose, AgentSignatureName,
+	AgentSignatureProductToken, and AgentSignatureCardUrl never have a
+	value. One with no value gives N/A, and the reason goes to the Varnish
+	log as a Debug record.
+
+	No signature is verified and no key directory is fetched. A signature
+	that passes every check of the headers gives AgentSignature as
+	Unverified and AgentSignatureReason as DirectoryUnavailable. The
+	specification defines that reason as "The key directory could not be
+	fetched or could not be read". See
+	https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#reason-codes
 Example
 	::
 
 		set req.http.X-IsMobile = fiftyonedegrees.match_all("IsMobile");
 
-
-.. _func_match_single:
+.. _fiftyonedegrees.match_single():
 
 STRING match_single(STRING userAgent, STRING properties)
 --------------------------------------------------------
@@ -170,31 +164,109 @@ Description
 	using the User-Agent provided. Multiple properties should be
 	separated with a comma. A request that carries a Web Bot Auth
 	signature gives IsCrawler as True, as match_all does, whatever
-	User-Agent is provided.
+	User-Agent is provided. The AgentSignature properties are given as
+	match_all gives them. In the backend methods the signature is read from
+	bereq.
 Example
 	::
 
 		set req.http.X-IsMobile = fiftyonedegrees.match_single(req.http.user-agent, "IsMobile");
 
+.. _fiftyonedegrees.match_ua_client_hints():
 
-.. _func_evidence_used:
+STRING match_ua_client_hints(STRING properties, [STRING userAgent])
+-------------------------------------------------------------------
+
+::
+
+   STRING match_ua_client_hints(
+      STRING properties,
+      [STRING userAgent]
+   )
+
+Return value
+	STRING
+Description
+	Gets the values of the properties, as match_all does, from the
+	User-Agent and User-Agent client hint headers alone. The optional
+	second argument gives a User-Agent to use in place of the one in the
+	request. A request that carries a Web Bot Auth signature gives
+	IsCrawler as True, as match_all does, and the AgentSignature properties
+	are given as match_all gives them.
+Example
+	::
+
+		set req.http.X-Model = fiftyonedegrees.match_ua_client_hints("HardwareModel");
+
+.. _fiftyonedegrees.get_javascript_all():
+
+STRING get_javascript_all(STRING property)
+------------------------------------------
+
+Return value
+	STRING
+Description
+	Gets the JavaScript in a property, using the same evidence as
+	match_all, for serving to a browser so that it can send back further
+	evidence. Use it in vcl_synth to set resp.body. If the
+	property is not available, or the value does not fit in the workspace,
+	a JavaScript comment is returned, so a page loading it does not get a
+	syntax error. A value which does not fit is logged, and needs a larger
+	workspace_client parameter.
+Example
+	::
+
+		sub vcl_recv {
+			if (req.url == "/51D.js") {
+				return (synth(200));
+			}
+		}
+		sub vcl_synth {
+			if (req.url == "/51D.js") {
+				set resp.http.Content-Type = "application/x-javascript";
+				set resp.body = fiftyonedegrees.get_javascript_all("JavascriptHardwareProfile");
+				return (deliver);
+			}
+		}
+
+.. _fiftyonedegrees.get_javascript_single():
+
+STRING get_javascript_single(STRING userAgent, STRING property)
+---------------------------------------------------------------
+
+::
+
+   STRING get_javascript_single(STRING userAgent, STRING property)
+
+Return value
+	STRING
+Description
+	Gets the JavaScript in a property for the User-Agent given, as
+	get_javascript_all does for all the evidence.
+Example
+	::
+
+		set resp.body = fiftyonedegrees.get_javascript_single(req.http.user-agent, "ScreenPixelsWidthJavascript");
+
+.. _fiftyonedegrees.evidence_used():
 
 STRING evidence_used()
 ----------------------
 
 Return value
 	STRING List of evidence from the request which will be used by the
-	match_all function.
+	match_all function, formatted as a JSON string.
 Description
-	Gets the evidence used for matching.
+	Gets the evidence used for matching. For a request with a Signature or
+	a Signature-Input header, the Signature, Signature-Input,
+	Signature-Agent, and Host headers it has are listed too, as they change
+	IsCrawler or the AgentSignature properties.
 Example
 	::
 
 		set evidence = fiftyonedegrees.evidence_used();
-		
 
-
-.. _func_set_resp_headers:
+.. _fiftyonedegrees.set_resp_headers():
 
 VOID set_resp_headers()
 -----------------------
@@ -210,8 +282,7 @@ Example
 
 		fiftyonedegrees.set_resp_headers();
 
-
-.. _func_set_properties:
+.. _fiftyonedegrees.set_properties():
 
 VOID set_properties(STRING properties)
 --------------------------------------
@@ -225,8 +296,53 @@ Example
 
 		fiftyonedegrees.set_properties("IsMobile,BrowserName");
 
+.. _fiftyonedegrees.set_web_bot_auth_clock_skew():
 
-.. _func_set_delimiter:
+VOID set_web_bot_auth_clock_skew(INT seconds)
+---------------------------------------------
+
+Description
+	Sets the seconds that the created time of a Web Bot Auth signature can
+	be ahead of this server's clock, and the expires time behind it. The
+	value is from 0 to 31536000, and is 60 by default. Call it in vcl_init
+	before start. In vcl_init any other value stops the VCL from loading.
+Example
+	::
+
+		fiftyonedegrees.set_web_bot_auth_clock_skew(30);
+
+.. _fiftyonedegrees.set_web_bot_auth_max_lifetime():
+
+VOID set_web_bot_auth_max_lifetime(INT seconds)
+-----------------------------------------------
+
+Description
+	Sets the longest time in seconds from the created time of a Web Bot
+	Auth signature to its expires time. A signature valid for longer gives
+	AgentSignatureReason as Expired. The value is from 0 to 31536000, and
+	is 0 by default, which is no limit. Call it in vcl_init before start.
+	In vcl_init any other value stops the VCL from loading.
+Example
+	::
+
+		fiftyonedegrees.set_web_bot_auth_max_lifetime(86400);
+
+.. _fiftyonedegrees.set_web_bot_auth_older_signature_agent():
+
+VOID set_web_bot_auth_older_signature_agent(STRING allow)
+---------------------------------------------------------
+
+Description
+	Sets whether a Signature-Agent header that is one quoted string, as
+	earlier drafts of Web Bot Auth had it, is read. The value is "YES" or
+	"NO", and is "YES" by default. Call it in vcl_init before start. In
+	vcl_init any other value stops the VCL from loading.
+Example
+	::
+
+		fiftyonedegrees.set_web_bot_auth_older_signature_agent("NO");
+
+.. _fiftyonedegrees.set_delimiter():
 
 VOID set_delimiter(STRING delimiter)
 ------------------------------------
@@ -239,8 +355,7 @@ Example
 
 		fiftyonedegrees.set_delimiter("/");
 
-
-.. _func_set_performance_profile:
+.. _fiftyonedegrees.set_performance_profile():
 
 VOID set_performance_profile(STRING performanceProfile)
 -------------------------------------------------------
@@ -254,8 +369,7 @@ Example
 
 		fiftyonedegrees.set_performance_profile("IN_MEMORY")
 
-
-.. _func_set_drift:
+.. _fiftyonedegrees.set_drift():
 
 VOID set_drift(INT drift)
 -------------------------
@@ -268,8 +382,7 @@ Example
 
 		fiftyonedegrees.set_drift(10)
 
-
-.. _func_set_difference:
+.. _fiftyonedegrees.set_difference():
 
 VOID set_difference(INT difference)
 -----------------------------------
@@ -282,8 +395,7 @@ Example
 
 		fiftyonedegrees.set_difference(10)
 
-
-.. _func_set_max_concurrency:
+.. _fiftyonedegrees.set_max_concurrency():
 
 VOID set_max_concurrency(INT concurrency)
 -----------------------------------------
@@ -299,8 +411,7 @@ Example
 
 		fiftyeonedegrees.set_max_concurrency(10)
 
-
-.. _func_set_allow_unmatched:
+.. _fiftyonedegrees.set_allow_unmatched():
 
 VOID set_allow_unmatched(STRING allowUnmatched)
 -----------------------------------------------
@@ -316,8 +427,7 @@ Example
 
 		fiftyonedegrees.set_allow_unmatched("NO")
 
-
-.. _func_set_use_performance_graph:
+.. _fiftyonedegrees.set_use_performance_graph():
 
 VOID set_use_performance_graph(STRING usePerformanceGraph)
 ----------------------------------------------------------
@@ -331,8 +441,7 @@ Example
 
 		fiftyonedegrees.set_use_performance_graph("NO")
 
-
-.. _func_set_use_predictive_graph:
+.. _fiftyonedegrees.set_use_predictive_graph():
 
 VOID set_use_predictive_graph(STRING usePredictiveGraph)
 --------------------------------------------------------
@@ -345,10 +454,8 @@ Example
 	::
 
 		fiftyonedegrees.set_use_predictive_graph("NO")
-	
 
-
-.. _func_get_dataset_name:
+.. _fiftyonedegrees.get_dataset_name():
 
 STRING get_dataset_name()
 -------------------------
@@ -356,8 +463,7 @@ STRING get_dataset_name()
 Description
 	Returns the name of the dataset being used e.g. Premium.
 
-
-.. _func_get_dataset_format:
+.. _fiftyonedegrees.get_dataset_format():
 
 STRING get_dataset_format()
 ---------------------------
@@ -365,15 +471,13 @@ STRING get_dataset_format()
 Description
 	Returns the format of the dataset being used e.g. HashV41.
 
-
-.. _func_get_dataset_published_date:
+.. _fiftyonedegrees.get_dataset_published_date():
 
 STRING get_dataset_published_date()
 -----------------------------------
 
 Description
 	Returns the date the dataset was published in the format YYYY-MM-DD.
-
 
 COPYRIGHT
 =========
