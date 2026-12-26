@@ -400,17 +400,31 @@ sub vcl_init {
 
 #### What is read from the request
 
-The `Signature`, `Signature-Input`, and `Signature-Agent` headers are read from `req` as VCL has left them. The `Host` header, the method, the path, and the query are the ones the request arrived with, whatever VCL has set since. An ESI include counts as part of the request for its page.
+The `Signature`, `Signature-Input`, and `Signature-Agent` headers are read from `req` as VCL has left them. The `Host` header, the method, the path, and the query are the ones the request arrived with, whatever VCL has set since. When the request line has a full address, such as `GET http://example.com/a HTTP/1.1`, Varnish puts its host in `Host` before any VCL runs. An ESI include counts as part of the request for its page.
 
 The scheme is the connection's scheme, and no header such as `X-Forwarded-Proto` changes it. A connection that Varnish takes TLS on is `https`. A connection with the PROXY protocol has the scheme its PROXY header gives, and has no scheme where that header says nothing of TLS. Any other connection is `http`. A signature that covers `@scheme` or `@target-uri` gives `ComponentUnavailable` where the scheme isn't known.
 
 There's no `req` in `vcl_backend_fetch` and the other backend methods, so the headers and the request line are read from `bereq`, which Varnish copies from `req`. The scheme isn't known there. Every match function gives the signature's values there, and `match_single` also gives the values of the User-Agent it is given. `match_all` and `match_ua_client_hints` read no other evidence there.
 
-`evidence_used` lists the headers that change these answers, which are `Signature`, `Signature-Input`, `Signature-Agent`, and `Host`. It lists the ones the request has, when the request has a `Signature` or a `Signature-Input` header. A cached response that depends on these properties or on `IsCrawler` must vary on those headers.
+`evidence_used` lists the headers that change these answers, which are `Signature`, `Signature-Input`, `Signature-Agent`, and `Host`. It lists the ones the request has, when the request has a `Signature` or a `Signature-Input` header.
+
+When a cached response depends on these properties or on `IsCrawler`, add the values it depends on to the hash, so each answer has a cached response of its own:
+
+```
+sub vcl_recv {
+    set req.http.x-agent = fiftyonedegrees.match_all("IsCrawler,AgentSignature,AgentSignatureReason");
+}
+
+sub vcl_hash {
+    hash_data(req.http.x-agent);
+}
+```
+
+Use these values for this, and not a `Vary` header that names the signature headers.
 
 ### Passing values to the backend
 
-A header set on `req` in `vcl_recv` goes to the backend along with the request, as the header from `match_all` above does. Set it on `resp` in `vcl_deliver` to send it to the client.
+A header set on `req` in `vcl_recv` goes to the backend along with the request, as the header from `match_all` above does. Set it on `resp` in `vcl_deliver` to send it to the client. If the backend's response depends on the header and Varnish caches it, add the header to the hash with `hash_data` in `vcl_hash`.
 
 ### Serving the JavaScript
 

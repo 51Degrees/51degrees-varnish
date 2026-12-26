@@ -1,0 +1,150 @@
+#
+# This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+# Copyright 2026 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
+# Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+#
+# This Original Work is licensed under the European Union Public Licence (EUPL)
+# v.1.2 and is subject to its terms as set out below.
+#
+# If a copy of the EUPL was not distributed with this file, You can obtain
+# one at https://opensource.org/licenses/EUPL-1.2.
+#
+# The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+# amended by the European Commission) shall be deemed incompatible for
+# the purposes of the Work and the provisions of the compatibility
+# clause in Article 5 of the EUPL shall not apply.
+#
+# If using the Work as, or as part of, a network application, by
+# including the attribution notice(s) required under Article 5 of the EUPL
+# in the end user terms of the application under an appropriate heading,
+# such notice(s) shall fulfill the requirements of that article.
+#
+
+varnishtest "A cached answer is given only to a request the module answers the same way"
+
+server s1 -repeat 30 {
+	rxreq
+	txresp
+} -start
+
+${vcache} v1 -vcl+backend {
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	# The next two are the example in the README.
+	sub vcl_recv {
+		set req.http.x-agent = fiftyonedegrees.match_all("IsCrawler,AgentSignature,AgentSignatureReason");
+	}
+
+	sub vcl_hash {
+		hash_data(req.http.x-agent);
+	}
+
+	sub vcl_backend_response {
+		set beresp.http.made-for = bereq.http.x-agent;
+		set beresp.ttl = 1h;
+	}
+	sub vcl_deliver {
+		set resp.http.hits = obj.hits;
+	}
+} -start
+
+client c1 {
+	# A Signature of 0, then a request with no signature, twice.
+	txreq -url "/zero" \
+		-hdr "Signature: 0"
+	rxresp
+	expect resp.http.made-for ~ ",Invalid,Malformed$"
+	expect resp.http.hits == 0
+
+	txreq -url "/zero"
+	rxresp
+	expect resp.http.made-for ~ ",Absent,NoSignature$"
+	expect resp.http.hits == 0
+
+	txreq -url "/zero"
+	rxresp
+	expect resp.http.made-for ~ ",Absent,NoSignature$"
+	expect resp.http.hits == 1
+
+	# Both headers empty, which is a request with no signature.
+	txreq -url "/empty" \
+		-hdr "Signature:" \
+		-hdr "Signature-Input:"
+	rxresp
+	expect resp.http.made-for ~ ",Absent,NoSignature$"
+	expect resp.http.hits == 0
+
+	txreq -url "/empty"
+	rxresp
+	expect resp.http.made-for ~ ",Absent,NoSignature$"
+	expect resp.http.hits == 1
+
+	# An address that starts with another, whose header has the rest.
+	txreq -url "/a" \
+		-hdr "Signature: b"
+	rxresp
+	expect resp.http.made-for ~ ",Invalid,Malformed$"
+	expect resp.http.hits == 0
+
+	txreq -url "/ab"
+	rxresp
+	expect resp.http.made-for ~ ",Absent,NoSignature$"
+	expect resp.http.hits == 0
+
+	# A signature.
+	txreq -url "/signed" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.made-for ~ ",Unverified,DirectoryUnavailable$"
+	expect resp.http.hits == 0
+
+	txreq -url "/signed"
+	rxresp
+	expect resp.http.made-for ~ ",Absent,NoSignature$"
+	expect resp.http.hits == 0
+
+	txreq -url "/signed" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.made-for ~ ",Unverified,DirectoryUnavailable$"
+	expect resp.http.hits == 1
+
+	# Two requests whose headers differ in their second lines alone.
+	txreq -url "/lines" \
+		-hdr "Signature: sig0=:AAAA:" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig0=("@authority");tag="other"} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.made-for ~ ",Unverified,DirectoryUnavailable$"
+	expect resp.http.hits == 0
+
+	txreq -url "/lines" \
+		-hdr "Signature: sig0=:AAAA:" \
+		-hdr {Signature-Input: sig0=("@authority");tag="other"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.made-for ~ ",Invalid,TagMismatch$"
+	expect resp.http.hits == 0
+
+	# No signature first.
+	txreq -url "/first"
+	rxresp
+	expect resp.http.made-for ~ ",Absent,NoSignature$"
+	expect resp.http.hits == 0
+
+	txreq -url "/first" \
+		-hdr "Signature: sig1=:AAAA:" \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.http.made-for ~ ",Unverified,DirectoryUnavailable$"
+	expect resp.http.hits == 0
+} -run
