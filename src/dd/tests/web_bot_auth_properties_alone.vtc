@@ -65,6 +65,24 @@ client c1 {
 	expect resp.http.mobile == "N/A"
 } -run
 
+# A list can have pipes between its names, as one of data file properties can.
+${vcache} v1 -vcl+backend {
+	import fiftyonedegrees from "${vmod_topbuild}/src/dd/.libs/libvmod_fiftyonedegrees.so";
+	sub vcl_init {
+		fiftyonedegrees.set_properties("AgentSignature|AgentSignatureReason");
+		fiftyonedegrees.start("${vmod_fod_datafile}");
+	}
+	sub vcl_deliver {
+		set resp.http.wba = fiftyonedegrees.match_all("AgentSignature,AgentSignatureReason");
+	}
+}
+
+client c1 {
+	txreq
+	rxresp
+	expect resp.http.wba == "Absent,NoSignature"
+} -run
+
 # A list that names nothing the module can give still stops the VCL.
 ${vcache} v1 -errvcl "vmod_fiftyonedegrees: " {
 	backend default { .host = "${s1_addr}"; .port = "${s1_port}"; }

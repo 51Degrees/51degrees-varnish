@@ -109,6 +109,11 @@ ResultsHash *obtainResultsFromAvailableHeadersDecor(
 static unsigned long headerCopies = 0;
 
 /**
+ * Whether there is no memory for a copy, as a test asks for.
+ */
+static bool headerCopiesFail = false;
+
+/**
  * Wrapper method for malloc to count the copies made of headers sent on more
  * than one line.
  * @param size the number of bytes to allocate
@@ -117,7 +122,23 @@ static unsigned long headerCopies = 0;
 void *allocateHeaderDecor(size_t size)
 {
 	__atomic_add_fetch(&headerCopies, 1, __ATOMIC_RELAXED);
+	if (__atomic_load_n(&headerCopiesFail, __ATOMIC_RELAXED)) {
+		return NULL;
+	}
 	return malloc(size);
+}
+
+/**
+ * VMOD Function
+ * Set whether there is no memory for the copies made of headers sent on more
+ * than one line, so that a test can check the answer a request then gets.
+ * @param ctx the context
+ * @param fail whether each copy fails
+ */
+void vmod_fail_header_copies(const struct vrt_ctx *ctx, VCL_BOOL fail)
+{
+	(void)ctx;
+	__atomic_store_n(&headerCopiesFail, fail != 0, __ATOMIC_RELAXED);
 }
 
 /**

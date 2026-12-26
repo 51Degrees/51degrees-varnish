@@ -1005,9 +1005,6 @@ static void startFailed(
 	}
 }
 
-/** The characters between the names set_properties takes. */
-#define VMODFOD_REQUIRED_SEPARATORS ", \t"
-
 /**
  * Whether a list of properties names one that the signature headers of a
  * request give, being an AgentSignature property or IsCrawler. The data file
@@ -1026,9 +1023,9 @@ static bool namesSignatureProperty(const char *names)
 	if (copy == NULL) {
 		return false;
 	}
-	for (name = strtok_r(copy, VMODFOD_REQUIRED_SEPARATORS, &next);
+	for (name = strtok_r(copy, FIFTYONE_DEGREES_PROPERTIES_SEPARATORS, &next);
 		name != NULL && found == false;
-		name = strtok_r(NULL, VMODFOD_REQUIRED_SEPARATORS, &next)) {
+		name = strtok_r(NULL, FIFTYONE_DEGREES_PROPERTIES_SEPARATORS, &next)) {
 		found = WebBotAuthGetPropertyFromName(name) !=
 				FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_UNKNOWN ||
 			StringCompare(name, FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY) == 0;
@@ -1493,7 +1490,6 @@ typedef struct vmodfod_signature_t {
 	const struct vrt_ctx *ctx; /**< The context the request is in */
 	const WebBotAuthOptions *options; /**< The settings the VCL started with */
 	bool read; /**< Whether the headers have been read */
-	bool failed; /**< Whether there was not enough memory to read them */
 	WebBotAuthResult result; /**< What they say. Its text is part of the
 							 headers, or of the copies in joined. */
 	char *joined[VMODFOD_SIGNATURE_HEADERS]; /**< Copies of the headers sent
@@ -1515,7 +1511,6 @@ static void initSignature(
 	signature->ctx = ctx;
 	signature->options = &state->signatureOptions;
 	signature->read = false;
-	signature->failed = false;
 	signature->joinedCount = 0;
 }
 
@@ -1717,13 +1712,36 @@ static void readRequestLine(
 }
 
 /**
+ * Set the answer for headers there was not enough memory to join, which is
+ * the one WebBotAuthEvaluate gives where it runs out of memory: Unverified
+ * with the reason DirectoryUnavailable, and no other values. The headers
+ * could not be read, so the request is not known to carry a signature.
+ * @param result the answer to set
+ */
+static void setNotRead(WebBotAuthResult *result)
+{
+	const fiftyoneDegreesWebBotAuthNoValue noValue =
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NOT_CARRIED;
+	memset(result, 0, sizeof(*result));
+	result->status = FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_UNVERIFIED;
+	result->reason =
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_DIRECTORY_UNAVAILABLE;
+	result->agent.noValue = noValue;
+	result->keyId.noValue = noValue;
+	result->algorithm.noValue = noValue;
+	result->nonce.noValue = noValue;
+	result->created.noValue = noValue;
+	result->expires.noValue = noValue;
+}
+
+/**
  * Get what the headers of the request say about its Web Bot Auth signature,
  * reading them the first time, so one lookup reads them once however many
  * properties it gives. No signature is verified and no key directory is
  * fetched. A request with neither signature header is answered before
  * anything is read or allocated.
  * @param signature the signature
- * @return the answer, or NULL if there was not enough memory for it
+ * @return the answer
  */
 static const WebBotAuthResult *getSignature(vmodfod_signature *signature)
 {
@@ -1731,7 +1749,7 @@ static const WebBotAuthResult *getSignature(vmodfod_signature *signature)
 	const struct http *hp = getSignatureHeaders(signature->ctx);
 
 	if (signature->read) {
-		return signature->failed ? NULL : &signature->result;
+		return &signature->result;
 	}
 	signature->read = true;
 	memset(&request, 0, sizeof(request));
@@ -1757,8 +1775,8 @@ static const WebBotAuthResult *getSignature(vmodfod_signature *signature)
 				&request.signatureAgent) == false) {
 			fprintf(stderr,
 				"vmod_fiftyonedegrees: Insufficient memory allocated.\n");
-			signature->failed = true;
-			return NULL;
+			setNotRead(&signature->result);
+			return &signature->result;
 		}
 		readRequestLine(signature->ctx, &request);
 	}
@@ -1828,9 +1846,6 @@ static const char *getNoSignatureValueMessage(
 	WebBotAuthProperty property)
 {
 	const WebBotAuthResult *result = getSignature(signature);
-	if (result == NULL) {
-		return "There was not enough memory to read the signature headers";
-	}
 	return WebBotAuthNoValueGetMessage(WebBotAuthGetNoValue(result, property));
 }
 
@@ -1880,8 +1895,7 @@ static bool writeSignatureValue(
  */
 static bool carriesSignature(vmodfod_signature *signature)
 {
-	const WebBotAuthResult *result = getSignature(signature);
-	return result != NULL && result->carriesSignature;
+	return getSignature(signature)->carriesSignature;
 }
 
 /**
