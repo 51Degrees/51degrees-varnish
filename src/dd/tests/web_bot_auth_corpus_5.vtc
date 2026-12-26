@@ -25,7 +25,7 @@ varnishtest "A request reads IsCrawler and the AgentSignature properties as web_
 # Written by web_bot_auth/make_vtc.py from web_bot_auth/corpus.json.
 # Change those, not this file.
 
-server s1 -repeat 19 {
+server s1 -repeat 20 {
 	rxreq
 	txresp
 } -start
@@ -440,4 +440,21 @@ client c1 {
 	expect resp.http.wba-agent == {N/A}
 	expect resp.http.hints-reason == "Unverified,NoAgent"
 	expect resp.http.single-reason == "Unverified,NoAgent"
+
+	# host-port-alone: The Host header has a port and no host, so there is no @authority.
+	txreq -url "/wba" \
+		-hdr {User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36} \
+		-hdr {Host: :443} \
+		-hdr {Signature: sig1=:AAAA:} \
+		-hdr {Signature-Input: sig1=("@authority" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
+		-hdr {Signature-Agent: a="https://agent.example"}
+	rxresp
+	expect resp.status == 200
+	expect resp.http.all == "True"
+	expect resp.http.hints == "True"
+	expect resp.http.single == "True"
+	expect resp.http.wba-status == {Unverified}
+	expect resp.http.wba-reason == {ComponentUnavailable}
+	expect resp.http.hints-reason == "Unverified,ComponentUnavailable"
+	expect resp.http.single-reason == "Unverified,ComponentUnavailable"
 } -run

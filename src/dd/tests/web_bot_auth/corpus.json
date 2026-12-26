@@ -4651,6 +4651,38 @@
         "AgentSignatureReason": "NoAgent",
         "AgentSignatureAgent": null
       }
+    },
+    {
+      "id": "host-port-alone",
+      "about": "The Host header has a port and no host, so there is no @authority.",
+      "path": "/wba",
+      "headers": [
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        ],
+        [
+          "Host",
+          ":443"
+        ],
+        [
+          "Signature",
+          "sig1=:AAAA:"
+        ],
+        [
+          "Signature-Input",
+          "sig1=(\"@authority\" \"signature-agent\";key=\"a\");created=1735689600;expires=4889289600;keyid=\"key1\";tag=\"web-bot-auth\""
+        ],
+        [
+          "Signature-Agent",
+          "a=\"https://agent.example\""
+        ]
+      ],
+      "setsIsCrawler": true,
+      "module": {
+        "AgentSignature": "Unverified",
+        "AgentSignatureReason": "ComponentUnavailable"
+      }
     }
   ]
 }
