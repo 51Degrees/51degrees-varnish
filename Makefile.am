@@ -141,12 +141,19 @@ check-local: $(EXAMPLE_TESTS)
 # library only when -shared-libasan asks it to, and the sanitizer finds
 # clang's symbolizer, which turns the addresses in a report into file names
 # and lines, only when it is named.
+#
+# gcc's runtime takes the memory for a module's globals and for a new thread's
+# record from one place without a lock, so varnishd's child could crash when it
+# loaded a module while its threads were starting. report_globals=0 leaves the
+# globals out with gcc. Only clang's build finds a read past the end of a
+# global.
 asan_clang = $(findstring clang,$(shell $(CC) --version))
 asan_ldflags = $(if $(asan_clang),-XCClinker -shared-libasan)
 asan_library = $(if $(asan_clang),libclang_rt.asan-x86_64.so,libasan.so)
+asan_globals = $(if $(asan_clang),,:report_globals=0)
 asan_symbolizer = $(if $(asan_clang),ASAN_SYMBOLIZER_PATH=`$(CC) -print-prog-name=llvm-symbolizer`)
 
 mem-check:
 	$(MAKE) clean
 	$(MAKE) CFLAGS="$(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -O1" LDFLAGS="$(LDFLAGS) -fsanitize=address,undefined $(asan_ldflags)"
-	LD_PRELOAD=`$(CC) -print-file-name=$(asan_library)` $(asan_symbolizer) ASAN_OPTIONS=detect_leaks=0:detect_odr_violation=0:use_sigaltstack=0 UBSAN_OPTIONS=print_stacktrace=1 $(MAKE) -k check
+	LD_PRELOAD=`$(CC) -print-file-name=$(asan_library)` $(asan_symbolizer) ASAN_OPTIONS=detect_leaks=0:detect_odr_violation=0:use_sigaltstack=0$(asan_globals) UBSAN_OPTIONS=print_stacktrace=1 $(MAKE) -k check
