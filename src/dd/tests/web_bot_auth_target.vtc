@@ -20,11 +20,11 @@
 # such notice(s) shall fulfill the requirements of that article.
 #
 
-varnishtest "The authority of an absolute request target takes the place of Host"
+varnishtest "A request target that is a full address"
 
-# RFC 9112 section 3.2.2 says a server ignores Host where the request target is
-# an absolute URI. Varnish puts the target's authority in Host and leaves the
-# path in req.url before it runs any VCL, so the module reads them there.
+# RFC 9112 section 3.2.2 describes a request target that is a full address.
+# Varnish puts its authority in Host and leaves its path in req.url before it
+# runs any VCL, so the module reads them there.
 server s1 -repeat 20 {
 	rxreq
 	txresp
@@ -46,7 +46,7 @@ ${vcache} v1 -vcl+backend {
 } -start
 
 client c1 {
-	# Another Host.
+	# An http target with a port.
 	txreq -url "http://target.example:8080/a?b" -nohost -hdr "Host: other.example" \
 		-hdr "Signature: sig1=:AAAA:" \
 		-hdr {Signature-Input: sig1=("@authority" "@target-uri" "@path" "@query" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
@@ -57,7 +57,7 @@ client c1 {
 	expect resp.http.host == "target.example:8080"
 	expect resp.http.wba == "Unverified,DirectoryUnavailable"
 
-	# The same Host.
+	# An http target with a port, sent with its own Host.
 	txreq -url "http://target.example:8080/a?b" -nohost -hdr "Host: target.example:8080" \
 		-hdr "Signature: sig1=:AAAA:" \
 		-hdr {Signature-Input: sig1=("@authority" "@target-uri" "@path" "@query" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
@@ -68,7 +68,7 @@ client c1 {
 	expect resp.http.host == "target.example:8080"
 	expect resp.http.wba == "Unverified,DirectoryUnavailable"
 
-	# No Host.
+	# An http target with a port, sent without Host.
 	txreq -url "http://target.example:8080/a?b" -nohost \
 		-hdr "Signature: sig1=:AAAA:" \
 		-hdr {Signature-Input: sig1=("@authority" "@target-uri" "@path" "@query" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
@@ -79,7 +79,7 @@ client c1 {
 	expect resp.http.host == "target.example:8080"
 	expect resp.http.wba == "Unverified,DirectoryUnavailable"
 
-	# A Host that gives no authority of its own.
+	# An http target with a port, sent with an empty host in Host.
 	txreq -url "http://target.example:8080/a?b" -nohost -hdr "Host: :443" \
 		-hdr "Signature: sig1=:AAAA:" \
 		-hdr {Signature-Input: sig1=("@authority" "@target-uri" "@path" "@query" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
@@ -90,7 +90,7 @@ client c1 {
 	expect resp.http.host == "target.example:8080"
 	expect resp.http.wba == "Unverified,DirectoryUnavailable"
 
-	# A target with no host, where Host has one.
+	# A target with an empty host.
 	txreq -url "http://:443/a?b" -nohost -hdr "Host: other.example" \
 		-hdr "Signature: sig1=:AAAA:" \
 		-hdr {Signature-Input: sig1=("@authority" "@target-uri" "@path" "@query" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
@@ -112,7 +112,7 @@ client c1 {
 	expect resp.http.host == "target.example"
 	expect resp.http.wba == "Unverified,DirectoryUnavailable"
 
-	# An https target.
+	# An https target with a port.
 	txreq -url "https://target.example:8443/a?b" -nohost -hdr "Host: other.example" \
 		-hdr "Signature: sig1=:AAAA:" \
 		-hdr {Signature-Input: sig1=("@authority" "@target-uri" "@path" "@query" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
@@ -123,7 +123,7 @@ client c1 {
 	expect resp.http.host == "target.example:8443"
 	expect resp.http.wba == "Unverified,DirectoryUnavailable"
 
-	# An https target, with a Host that gives no authority.
+	# An https target without a port.
 	txreq -url "https://target.example/a?b" -nohost -hdr "Host: :443" \
 		-hdr "Signature: sig1=:AAAA:" \
 		-hdr {Signature-Input: sig1=("@authority" "@target-uri" "@path" "@query" "signature-agent";key="a");created=1735689600;expires=4889289600;keyid="key1";tag="web-bot-auth"} \
