@@ -6,7 +6,11 @@ AC_CONFIG_HEADERS([config.h])
 AC_CANONICAL_TARGET
 AC_LANG(C)
 
-AM_INIT_AUTOMAKE([foreign subdir-objects])
+# make dist writes a POSIX (pax) tarball, which has no limit on the length of
+# a path or on the user and group IDs. The default format holds paths of up to
+# 99 characters, and the folder in the tarball carries the version, which
+# names the branch on a branch build.
+AM_INIT_AUTOMAKE([foreign subdir-objects tar-pax])
 
 AC_USE_SYSTEM_EXTENSIONS
 AC_PROG_CC
