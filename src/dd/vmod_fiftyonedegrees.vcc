@@ -153,7 +153,9 @@ Return value
 	STRING List of evidence from the request which will be used by the
 	match_all function.
 Description
-	Gets the evidence used for matching.
+	Gets the evidence used for matching. In a key or a value, a single quote,
+	a backslash, '<', '>', '&', and a control character are written as the \u
+	escape that JavaScript reads as that character.
 Example
 	::
 
