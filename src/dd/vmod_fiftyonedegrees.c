@@ -2587,9 +2587,46 @@ void vmod_set_resp_headers(const struct vrt_ctx *ctx, struct vmod_priv *priv)
 }
 
 /**
+ * Prints text to go between single quotes in JavaScript. A quote, a
+ * backslash, '<', '>', '&', and a control character are printed as the \u
+ * escape that JavaScript reads as that character.
+ * @param p where to print, which is left with no null terminator
+ * @param space the number of characters there is room for
+ * @param text to print
+ * @return the length of all the text once printed, which is more than was
+ * printed where that is more than the space
+ */
+static unsigned printJavaScriptText(
+	char *p,
+	unsigned space,
+	const char *text)
+{
+	static const char hex[] = "0123456789abcdef";
+	unsigned length = 0;
+	const unsigned char *c;
+	for (c = (const unsigned char *)text; *c != '\0'; c++) {
+		if (*c < ' ' || *c == 0x7f || strchr("'\\<>&", *c) != NULL) {
+			if (length + 6 <= space) {
+				memcpy(p + length, "\\u00", 4);
+				p[length + 4] = hex[*c >> 4];
+				p[length + 5] = hex[*c & 0xf];
+			}
+			length += 6;
+		}
+		else {
+			if (length < space) {
+				p[length] = (char)*c;
+			}
+			length++;
+		}
+	}
+	return length;
+}
+
+/**
  * VMOD Function
  * Gets a list of evidence from the request which will be used by the
- * match_all function, formatted as a JSON string
+ * match_all function, formatted as a JavaScript object
  * @param ctx the context to get the evidence from
  * @param priv the private memory pointer for the VCL
  * @return the values of the evidence used by the match_all method
@@ -2650,14 +2687,21 @@ VCL_STRING vmod_evidence_used(
 			prefix = "";
 			break;
 		}
-		v += snprintf(
-			p + v,
-			u - v,
-			"%s'%s%s':'%s'",
-			i > 0 ? "," : "",
-			prefix,
-			(const char *)pair->item.key,
-			(const char *)pair->item.value);
+		v += snprintf(p + v, u - v, "%s'%s", i > 0 ? "," : "", prefix);
+		if (v < u) {
+			v += printJavaScriptText(
+				p + v, u - v, (const char *)pair->item.key);
+		}
+		if (v < u) {
+			v += snprintf(p + v, u - v, "':'");
+		}
+		if (v < u) {
+			v += printJavaScriptText(
+				p + v, u - v, (const char *)pair->item.value);
+		}
+		if (v < u) {
+			v += snprintf(p + v, u - v, "'");
+		}
 	}
 
 	freeEvidence(&evidence);

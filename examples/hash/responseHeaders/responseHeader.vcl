@@ -27,6 +27,9 @@ backend default {
 }
 
 sub vcl_recv {
+	// vcl_synth sets this header where the page has a note to show.
+	unset req.http.x-enterprise;
+
 	return (synth(200));
 }
 
