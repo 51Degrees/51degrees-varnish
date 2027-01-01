@@ -23,7 +23,11 @@ jobs:
   docker-example:
     name: Docker example
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Getting the image's packages can take 93 minutes. 10 updates of up to 120
+    # seconds, 10 downloads of up to 330, both with the 30 that timeout gives
+    # apt-get to end, and 18 waits of 60. The rest of the job has taken under 7,
+    # which leaves 20 for a slow machine.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
 
