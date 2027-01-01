@@ -153,11 +153,14 @@ tests, from its GitHub release after checking its SHA256.
 `#    top  TEST ./tests/examples/gettingStarted.vtc passed (0.512)`, with its
 own time. The getting-started examples are `gettingStarted.vtc` for Device
 Detection, `ipiGettingStarted.vtc` for IP Intelligence and
-`mixedGettingStarted.vtc` for both. `liteDataFile.vtc` checks what the examples
-say about the Enterprise data file on the Lite file, and `enterpriseDataFile.vtc`
-that they say nothing on a paid file. Each runs only when the tests are given
-the file it needs, and is skipped otherwise. Each test passes or is skipped, and
-`make` exits with 0.
+`mixedGettingStarted.vtc` for both. On the Lite file, an example that needs the
+Enterprise data file links to the contact page. The ten tests with names that
+end in `Lite.vtc` check that for the Device Detection and curl examples, and
+`ipiGettingStarted.vtc` and `mixedGettingStarted.vtc` check it for theirs. The
+nine with names that end in `Paid.vtc` check that there is no such link on a
+paid file. The JavaScript example has no `Paid.vtc` test. Each of these 19 tests
+runs only when the tests are given the file it needs, and is skipped otherwise.
+Each test passes or is skipped, and `make` exits with 0.
 
 The request answers with `200 OK` and the values in the response headers,
 such as `x-is-mobile: True` and `x-asn: \"BBC\":1`, as

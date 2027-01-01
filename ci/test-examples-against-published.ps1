@@ -12,8 +12,8 @@ The test copy is built with --with-config=test, and make check runs the
 module tests and the example tests in tests/examples, once with the free
 Lite data files and once with the paid Device Detection file in place of
 the Lite one, as the integration tests do. Some example tests run only on
-the Lite file, such as liteDataFile.vtc, and some only on a paid one, such
-as enterpriseDataFile.vtc and javascript.vtc, so each test, the module
+the Lite file, such as matchAllLite.vtc, and some only on a paid one, such
+as matchAllPaid.vtc and javascript.vtc, so each test, the module
 tests as well as the example tests, must pass in at least one of the two
 runs, and none may fail in either.
 
