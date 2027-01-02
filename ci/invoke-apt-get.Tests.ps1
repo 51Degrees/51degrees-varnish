@@ -100,6 +100,27 @@ Describe 'invoke-apt-get.ps1' {
         $script:Calls | ForEach-Object { $_ | Should -Contain '90' }
     }
 
+    It 'reads only the Ubuntu sources, for the update, the download and the install' {
+        $sources = Join-Path $TestDrive 'ubuntu.sources'
+        Set-Content $sources 'Types: deb'
+
+        & $script:Script -Arguments 'update' -UbuntuSources $sources | Out-Null
+        & $script:Script -Arguments 'install', 'make' -UbuntuSources $sources | Out-Null
+
+        $script:Calls.Count | Should -Be 3
+        $script:Calls | ForEach-Object {
+            $_ | Should -Contain "Dir::Etc::SourceList=$sources"
+            $_ | Should -Contain 'Dir::Etc::SourceParts=-'
+        }
+    }
+
+    It 'reads every source where the file of Ubuntu sources is missing' {
+        & $script:Script -Arguments 'update' -UbuntuSources (Join-Path $TestDrive 'none.sources') | Out-Null
+
+        $script:Calls.Count | Should -Be 1
+        $script:Calls[0] -match 'Dir::Etc' | Should -BeNullOrEmpty
+    }
+
     It 'installs clang without the packages it only recommends' {
         $text = Get-Content -Raw (Join-Path $script:Repo 'ci/setup-environment.ps1')
         $text | Should -Match "'install', '--no-install-recommends',\s*`"clang-"

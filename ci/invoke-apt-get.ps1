@@ -10,6 +10,10 @@
     well. When an attempt fails, for any reason, it runs again, up to
     Attempts in all, and then the script fails with apt-get's last exit code.
 
+    apt-get reads only Ubuntu's own sources, which have every package the
+    builds install. The runner also lists other companies' repositories, and
+    an update fails when any one of them refuses it.
+
     An install first downloads the packages, in those attempts, and then
     installs them from what was downloaded, once, under InstallSeconds. apt
     keeps what an attempt downloaded, so the next attempt fetches only the
@@ -39,18 +43,27 @@
 
 .PARAMETER InstallSeconds
     How long installing the downloaded packages may take.
+
+.PARAMETER UbuntuSources
+    The file that lists Ubuntu's own sources. Where it is missing, apt-get
+    reads every source the machine lists.
 #>
 param(
     [Parameter(Mandatory)][string[]]$Arguments,
     [int]$Attempts = 10,
     [int]$Seconds = 90,
-    [int]$InstallSeconds = 300
+    [int]$InstallSeconds = 300,
+    [string]$UbuntuSources = '/etc/apt/sources.list.d/ubuntu.sources'
 )
 $ErrorActionPreference = "Stop"
 # The exit code decides whether apt-get runs again.
 $PSNativeCommandUseErrorActionPreference = $false
 
 $options = '-o', 'Acquire::Retries=3', '-o', 'Acquire::http::Timeout=30', '-o', 'Acquire::https::Timeout=30'
+if (Test-Path $UbuntuSources) {
+    # A folder named - does not exist, so no other source is read.
+    $options += '-o', "Dir::Etc::SourceList=$UbuntuSources", '-o', 'Dir::Etc::SourceParts=-'
+}
 
 # Runs apt-get with the arguments given, under the time limit of an attempt,
 # until it succeeds or the attempts run out.
