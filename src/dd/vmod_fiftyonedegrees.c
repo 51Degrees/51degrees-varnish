@@ -1,16 +1,16 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2020 51 Degrees Mobile Experts Limited, 5 Charlotte Close,
- * Caversham, Reading, Berkshire, United Kingdom RG4 7BY.
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is the subject of the following patents and patent
  * applications, owned by 51 Degrees Mobile Experts Limited of 5 Charlotte
  * Close, Caversham, Reading, Berkshire, United Kingdom RG4 7BY:
- * European Patent No. 2871816; and 
+ * European Patent No. 2871816; and
  * United States Patent Nos. 9,332,086 and 9,350,823.
  *
- * This Original Work is licensed under the European Union Public Licence (EUPL) 
- * v.1.2 and is subject to its terms as set out below.
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
  *
  * If a copy of the EUPL was not distributed with this file, You can obtain
  * one at https://opensource.org/licenses/EUPL-1.2.
@@ -19,10 +19,10 @@
  * amended by the European Commission) shall be deemed incompatible for
  * the purposes of the Work and the provisions of the compatibility
  * clause in Article 5 of the EUPL shall not apply.
- * 
- * If using the Work as, or as part of, a network application, by 
+ *
+ * If using the Work as, or as part of, a network application, by
  * including the attribution notice(s) required under Article 5 of the EUPL
- * in the end user terms of the application under an appropriate heading, 
+ * in the end user terms of the application under an appropriate heading,
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 #include <stdio.h>
@@ -2587,9 +2587,46 @@ void vmod_set_resp_headers(const struct vrt_ctx *ctx, struct vmod_priv *priv)
 }
 
 /**
+ * Prints text to go between single quotes in JavaScript. A quote, a
+ * backslash, '<', '>', '&', and a control character are printed as the \u
+ * escape that JavaScript reads as that character.
+ * @param p where to print, which is left with no null terminator
+ * @param space the number of characters there is room for
+ * @param text to print
+ * @return the length of all the text once printed, which is more than was
+ * printed where that is more than the space
+ */
+static unsigned printJavaScriptText(
+	char *p,
+	unsigned space,
+	const char *text)
+{
+	static const char hex[] = "0123456789abcdef";
+	unsigned length = 0;
+	const unsigned char *c;
+	for (c = (const unsigned char *)text; *c != '\0'; c++) {
+		if (*c < ' ' || *c == 0x7f || strchr("'\\<>&", *c) != NULL) {
+			if (length + 6 <= space) {
+				memcpy(p + length, "\\u00", 4);
+				p[length + 4] = hex[*c >> 4];
+				p[length + 5] = hex[*c & 0xf];
+			}
+			length += 6;
+		}
+		else {
+			if (length < space) {
+				p[length] = (char)*c;
+			}
+			length++;
+		}
+	}
+	return length;
+}
+
+/**
  * VMOD Function
  * Gets a list of evidence from the request which will be used by the
- * match_all function, formatted as a JSON string
+ * match_all function, formatted as a JavaScript object
  * @param ctx the context to get the evidence from
  * @param priv the private memory pointer for the VCL
  * @return the values of the evidence used by the match_all method
@@ -2650,14 +2687,21 @@ VCL_STRING vmod_evidence_used(
 			prefix = "";
 			break;
 		}
-		v += snprintf(
-			p + v,
-			u - v,
-			"%s'%s%s':'%s'",
-			i > 0 ? "," : "",
-			prefix,
-			(const char *)pair->item.key,
-			(const char *)pair->item.value);
+		v += snprintf(p + v, u - v, "%s'%s", i > 0 ? "," : "", prefix);
+		if (v < u) {
+			v += printJavaScriptText(
+				p + v, u - v, (const char *)pair->item.key);
+		}
+		if (v < u) {
+			v += snprintf(p + v, u - v, "':'");
+		}
+		if (v < u) {
+			v += printJavaScriptText(
+				p + v, u - v, (const char *)pair->item.value);
+		}
+		if (v < u) {
+			v += snprintf(p + v, u - v, "'");
+		}
 	}
 
 	freeEvidence(&evidence);

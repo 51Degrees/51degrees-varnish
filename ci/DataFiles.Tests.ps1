@@ -104,6 +104,15 @@ foreach ($asset in $Assets) { Set-Content -LiteralPath "assets/$asset" $asset }
             Should -Match '-MakeArguments "_51DEGREES_DD_PATH=\$assets/TAC-HashV41\.hash"'
     }
 
+    It 'names the Enterprise data files that fetch-assets.ps1 fetches in the performance tests' {
+        $text = Get-Text 'ci/run-performance-tests.ps1'
+        $text | Should -Match '\$env:_51DEGREES_DD_PATH = "\$assets/TAC-HashV41\.hash"'
+        $text | Should -Match '\$env:_51DEGREES_IPI_PATH = "\$assets/51Degrees-EnterpriseIpiV41\.ipi"'
+        $fetch = Get-Text 'ci/fetch-assets.ps1'
+        $fetch | Should -Match '"TAC-HashV41\.hash"'
+        $fetch | Should -Match '"51Degrees-EnterpriseIpiV41\.ipi"'
+    }
+
     It 'puts in place each data file the Docker example loads' {
         $loaded = Get-Names (Get-Text 'examples/curl/default.vcl')
         $loaded.Count | Should -Be 2

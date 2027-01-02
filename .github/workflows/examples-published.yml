@@ -1,0 +1,127 @@
+name: Examples against the published package
+
+# Downloads the tarball attached to the latest GitHub release, builds it with
+# configure, make and make install, and runs the examples and their tests
+# against it, so a release that does not work for a customer who downloads it
+# is found. Nothing from this checkout is built, as only the CI scripts are
+# used. ci/test-examples-against-published.ps1 says what it checks.
+#
+# Each job builds Varnish or Vinyl Cache from source, in each version
+# ci/options.json lists, which are the versions the README says the modules
+# are tested on. The tests read the free data files and the paid TAC file,
+# restored from the one shared copy that common-ci's Nightly Shared Assets
+# workflow downloads each day. The paid file is decrypted with
+# CACHE_ENCRYPTION_KEY, and a missing key or data file fails the run rather
+# than letting the tests that need it skip.
+#
+# It runs by hand, nightly after the publish, and on a pull request that
+# changes it.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * *'
+  pull_request:
+    paths:
+      - '.github/workflows/examples-published.yml'
+      - 'ci/test-examples-against-published.ps1'
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    name: Varnish versions
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.versions.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: ci/options.json
+          sparse-checkout-cone-mode: false
+
+      # One job for each Varnish or Vinyl Cache version. The memory check
+      # and performance entries build versions another entry already has.
+      - name: List the versions
+        id: versions
+        shell: pwsh
+        run: |
+          $entries = @(Get-Content -Raw ci/options.json | ConvertFrom-Json |
+            Where-Object { -not $_.MemCheck -and -not $_.RunPerformance } |
+            ForEach-Object {
+              @{ name = $_.Name; varnish = "$($_.VarnishVersion)"; vinyl = "$($_.VinylVersion)" }
+            })
+          if ($entries.Count -eq 0) { throw "ci/options.json lists no version" }
+          "matrix=$(ConvertTo-Json -Compress -InputObject $entries)" >> $env:GITHUB_OUTPUT
+
+  published:
+    name: examples vs published package (${{ matrix.name }})
+    needs: versions
+    # A pull request from a fork has no secrets, so the job does not run
+    # there.
+    if: >-
+      github.event_name != 'pull_request' ||
+      !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.versions.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Varnish
+        shell: pwsh
+        run: ./ci/setup-environment.ps1 -VarnishVersion '${{ matrix.varnish }}' -VinylVersion '${{ matrix.vinyl }}'
+
+      # The release GitHub marks as the latest, and the one tarball named
+      # after its tag, which is what the release attaches.
+      - name: Download the latest release's package
+        id: package
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = gh release view -R $env:GITHUB_REPOSITORY --json tagName --jq .tagName
+          if ($LASTEXITCODE -ne 0 -or -not $tag) { throw "There is no latest release" }
+          $folder = "$env:RUNNER_TEMP/package"
+          gh release download $tag -R $env:GITHUB_REPOSITORY -D $folder --pattern "51degrees-varnish-$tag.tar.gz"
+          if ($LASTEXITCODE -ne 0) { throw "Release $tag has no 51degrees-varnish-$tag.tar.gz" }
+          $file = Get-Item "$folder/51degrees-varnish-$tag.tar.gz"
+          Write-Output "Release $tag, $($file.Name), $($file.Length) bytes"
+          "path=$($file.FullName)" >> $env:GITHUB_OUTPUT
+
+      # The step fails naming any file it cannot restore, and the paid file
+      # cannot be restored without the key.
+      - name: Restore the data files
+        uses: 51Degrees/common-ci/actions/fetch-assets@main
+        env:
+          CACHE_ENCRYPTION_KEY: ${{ secrets.CACHE_ENCRYPTION_KEY }}
+        with:
+          assets: |
+            51Degrees-LiteV4.1.hash
+            51Degrees-IPIV4AsnIpiV41.ipi
+            51Degrees-LiteIpiV41.ipi
+            TAC-HashV41.hash
+
+      - name: Test the examples against the published package
+        shell: pwsh
+        run: >-
+          ./ci/test-examples-against-published.ps1
+          -Package '${{ steps.package.outputs.path }}'
+          -Assets assets
+          -WorkFolder "$env:RUNNER_TEMP/published"
+          -ResultsFolder test-results/published
+
+      - name: Keep the test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: examples-published-${{ matrix.name }}
+          path: test-results
+          if-no-files-found: ignore

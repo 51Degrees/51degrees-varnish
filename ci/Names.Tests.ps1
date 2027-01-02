@@ -10,6 +10,11 @@ BeforeAll {
     # requires.
     $script:ToolNames = @('PATH')
 
+    # Names another tool defines, which a workflow's env blocks set for it.
+    # gh reads its token from GH_TOKEN, and common-ci's fetch-assets action
+    # decrypts the paid data files with CACHE_ENCRYPTION_KEY.
+    $script:WorkflowToolNames = @('GH_TOKEN', 'CACHE_ENCRYPTION_KEY')
+
     # The names earlier releases read for make check's data files, each with
     # the name that replaced it. make check still reads them, after the new
     # name, and warns with the new name.
@@ -162,11 +167,22 @@ Describe 'Names read and set' {
             $text | Should -Match ('\$\{' + $name + ':-')
         }
         # ENGINE with no arguments passes the argument check and warns. The
-        # run then stops at the missing evidence file, before starting Varnish.
+        # run then stops at the missing data file, before starting Varnish.
         $output = bash -c "cd '$TestDrive' && ENGINE=ipi BUILD_PATH='$TestDrive' '$script'" 2>&1 |
             Out-String
         $output | Should -Match 'Warning: ENGINE BUILD_PATH from an earlier release'
         $output | Should -Not -Match 'Usage:'
+    }
+
+    It 'stops the performance test when the data file is empty' -Skip:(!$IsLinux) {
+        # An empty file under the licensed name is never measured. The run
+        # stops before starting Varnish.
+        $script = "$script:Repo/tests/performance/runPerf.sh"
+        $empty = New-Item -ItemType File -Path (Join-Path $TestDrive 'TAC-HashV41.hash') -Force
+        $output = bash -c "cd '$TestDrive' && _51DEGREES_DD_PATH='$($empty.FullName)' '$script' hash '$TestDrive'" 2>&1 |
+            Out-String
+        $LASTEXITCODE | Should -Be 1
+        $output | Should -Match 'missing or empty'
     }
 
     It 'sends YAML evidence records for each engine in the performance test' {
@@ -205,10 +221,12 @@ Describe 'Names read and set' {
         $text | Should -Not -Match 'WEBDRIVER'
     }
 
-    It 'names the secrets CI needs with _51DEGREES_ in ci/README.md' {
+    It 'names the secrets CI needs with _51DEGREES_ in ci/README.md, apart from shared tool secrets' {
         $names = @(Get-Names 'ci/README.md' '^\* `([^`]+)` - ')
         $names | Should -Not -BeNullOrEmpty
-        $names | ForEach-Object { $_ | Should -Match $script:Ours }
+        # Apart from a secret a shared workflow tool reads by its own name.
+        $names | Where-Object { $_ -cnotin $script:WorkflowToolNames } |
+            ForEach-Object { $_ | Should -Match $script:Ours }
     }
 
     It 'gives the Docker example only _51DEGREES_ build arguments' {
@@ -222,7 +240,7 @@ Describe 'Names read and set' {
         $documented | ForEach-Object { $_ | Should -BeIn $names }
     }
 
-    It 'sets only _51DEGREES_ names in the env blocks of <_.Name>' -ForEach @(
+    It 'sets only _51DEGREES_ and tool names in the env blocks of <_.Name>' -ForEach @(
         Get-ChildItem "$PSScriptRoot/../.github/workflows" -Filter *.yml
     ) {
         # The keys one level under each env: line.
@@ -243,6 +261,7 @@ Describe 'Names read and set' {
                 }
             }
         }
-        $names | ForEach-Object { $_ | Should -Match $script:Ours }
+        $names | Where-Object { $_ -cnotin $script:WorkflowToolNames } |
+            ForEach-Object { $_ | Should -Match $script:Ours }
     }
 }

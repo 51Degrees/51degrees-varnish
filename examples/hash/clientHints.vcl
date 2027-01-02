@@ -35,6 +35,9 @@ backend default {
 }
 
 sub vcl_recv {
+	// vcl_synth sets this header where the page has a note to show.
+	unset req.http.x-enterprise;
+
 	if (req.url ~ "/") {
         return (synth(800, ""));
     }
@@ -117,7 +120,8 @@ sub vcl_synth {
 		var table = document.getElementById('evidence');
 		for (const [key, value] of Object.entries(evidence)) {
 			var row = document.createElement('tr');
-			row.innerHTML = '<td>' + key + '</td><td>' + value + '</td>';
+			row.insertCell().textContent = key;
+			row.insertCell().textContent = value;
 			table.appendChild(row);
 		}
 

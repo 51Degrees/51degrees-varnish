@@ -74,11 +74,25 @@ Write-Output "Installing the packages needed to build $Project $Version"
 & $PSScriptRoot/invoke-apt-get.ps1 -Arguments update
 & $PSScriptRoot/invoke-apt-get.ps1 -Arguments (@('install') + $Packages)
 
+# curl's --retry covers only what its manual calls transient errors, "a
+# timeout, an FTP 4xx response code or an HTTP 408, 429, 500, 502, 503 or 504
+# response code". With --retry-all-errors, curl retries any failed attempt,
+# a 404 included, up to DownloadAttempts attempts in all,
+# DownloadRetryDelaySeconds apart. Each attempt has its own time limits, so
+# one that stalls fails and is retried.
+$DownloadAttempts = 10
+$DownloadRetryDelaySeconds = 30
+$DownloadConnectTimeoutSeconds = 30
+$DownloadAttemptMaxSeconds = 300
+
 $Source = New-Item -ItemType Directory -Force -Path ([IO.Path]::Combine([IO.Path]::GetTempPath(), "varnish-source"))
 Push-Location $Source
 try {
     Write-Output "Downloading $Project $Version from $Url"
-    curl -fLsS --retry 5 -o varnish.tgz $Url
+    curl -fLsS --retry ($DownloadAttempts - 1) --retry-all-errors `
+        --retry-delay $DownloadRetryDelaySeconds `
+        --connect-timeout $DownloadConnectTimeoutSeconds `
+        --max-time $DownloadAttemptMaxSeconds -o varnish.tgz $Url
     $Actual = (Get-FileHash -Algorithm SHA256 varnish.tgz).Hash
     if ($Actual -ne $Sha256) {
         throw "The download has SHA256 $Actual, where $Sha256 was published"

@@ -21,6 +21,19 @@ try {
     ./configure --with-config=test
     make
     make dist distdir="$RepoName-$Version"
+
+    # make dist pipes tar into gzip, so it succeeds when tar leaves a file
+    # out. The tarball is checked against the folder make distdir writes,
+    # which is the one make dist packs.
+    make distdir distdir="$RepoName-$Version"
+    $expected = Get-ChildItem -Recurse -File "$RepoName-$Version" |
+        ForEach-Object { [IO.Path]::GetRelativePath($PWD, $_.FullName) }
+    Remove-Item -Recurse -Force "$RepoName-$Version"
+    $packed = tar tzf "$RepoName-$Version.tar.gz"
+    $missing = $expected | Where-Object { $_ -notin $packed }
+    if ($missing) {
+        throw "The tarball lacks $($missing -join ', ')"
+    }
     Move-Item "$RepoName-$Version.tar.gz" $output
 } finally {
     Pop-Location
