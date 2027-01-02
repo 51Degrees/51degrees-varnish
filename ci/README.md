@@ -9,6 +9,7 @@ The following secrets are required:
 
 ## Differences
 
+- `check-pull-request.ps1` runs the Pester tests in this folder on every pull request, through `.github/workflows/check-pull-request.yml`.
 - There are no packages for a package manager, so the output of a publish is a new tag and a release, with a source tarball attached.
 - Windows is not supported, as Varnish does not run there.
 - The performance configurations in `options.json` have stable names with no Ubuntu or Varnish version, `ubuntu_DD` for device detection and `ubuntu_IPI` for IP Intelligence, so that each graph keeps its history.
